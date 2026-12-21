@@ -4,8 +4,7 @@
 #   sees the task and its question and reports to the agent that asked; what each did kept on the
 #   agent's step, live while it runs; one level, few at a time and few times a turn; a source no
 #   search returned never kept; one that fails said and the others used; Stop ending them; a saved
-#   agent without Web access searching nowhere, nor its helpers; Haskap's own; and nothing of it
-#   while the Experiments are off.
+#   agent without Web access searching nowhere, nor its helpers; and Haskap's own.
 # Used by: pytest (scripts/run_tests.py collects it). Stand-ins only: the sessions are
 #   tests.haskap_agents' fake host sessions, their tools called over the real MCP socket.
 
@@ -18,8 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness import experiments
-from harness.haskap_agents import activity, groupchat, helpers, planner, researcher
+from harness.haskap_agents import activity, groupchat, helpers, planner, research
 from tests.haskap_agents.test_haskap_agents import (
     CHATGPT,
     CLAUDE,
@@ -41,14 +39,14 @@ def quiet(monkeypatch):
     monkeypatch.setattr(planner, "install_problems", lambda doc, steps: [])
     monkeypatch.setattr(groupchat, "reply_to_guests", lambda cid, names, **kw: None)
 
-    def search(conv, query, connection, *, backend=None, limit=6, by=researcher.ID):
+    def search(conv, query, connection, *, backend=None, limit=6, by="haskap"):
         hits = [{"title": "WCAG", "url": "https://w3.org/wcag", "snippet": "4.5:1", "date": "",
                  "site": "w3.org"}]
-        researcher.record(conv, {"kind": "search", "query": query, "agent": by,
+        research.record(conv, {"kind": "search", "query": query, "agent": by,
                                  "status": "searched", "results": hits})
         return hits
 
-    monkeypatch.setattr(researcher, "web_search", search)
+    monkeypatch.setattr(research, "web_search", search)
 
 
 # Returns: (conversation id, opener, the sessions made by who they are: "haskap", "critic", or a
@@ -126,7 +124,7 @@ def test_an_agent_asks_two_perspectives_and_gets_both_findings(tmp_path):
     assert rows[0]["sources"][0]["site"] == "w3.org" and rows[0]["t1"] >= rows[0]["t0"]
     # Its search is on the conversation's research record as its own.
     conv = groupchat._load_conv(planner.Planner, cid, tmp_path)
-    assert [r["agent"] for r in researcher.searches(conv)] == ["critic/helper"]
+    assert [r["agent"] for r in research.searches(conv)] == ["critic/helper"]
 
 
 def test_one_that_fails_is_said_and_the_other_is_used(tmp_path):
@@ -210,15 +208,3 @@ def test_a_saved_agent_searches_only_with_web_access(tmp_path):
     assert helpers.may_search(with_web) and not helpers.may_search(without)
     assert [s.name for s in helpers.specs(conv, "a", "A", CLAUDE, web=False)] == ["ask_helpers"]
     assert "web_search" not in helpers.guide(web=False)
-
-
-# Off: no agent has them, or is told of them.
-@pytest.mark.experiments_off
-def test_nothing_of_it_while_the_experiments_are_off(tmp_path, monkeypatch):
-    monkeypatch.setattr(experiments, "on", lambda: False)
-    cid, op, made = _world(tmp_path, [("names",), VERDICT, ("text", "So.")], {"x": []})
-    groupchat.mention(cid, "@critic?", root=tmp_path, opener=op)
-    for who in ("critic", "haskap"):
-        assert not {"web_search", "read_page", "ask_helpers"} & set(
-            made[who].listed if who == "critic" else [])
-        assert "ask_helpers" not in made[who].kw["instructions"]

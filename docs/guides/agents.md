@@ -7,16 +7,14 @@ are three kinds:
   task with catalog entries and makes the workflow that runs it
   ([entries.md](entries.md#haskaps-own-agents)).
 * **Built-in guests**, which join a conversation when you @mention them: the Critic, the Red
-  team, the Assumption auditor, the Reviewer and the Researcher.
+  team, the Assumption auditor and the Reviewer.
 * **Your own agents** ([Custom agents](#custom-agents)), made in a conversation with Haskap.
 
 Every agent and every saved workflow is a card on **Agents & workflows** in the sidebar. Each
 agent card has two buttons: **View agent** (its models) and **View details** (what it does and
-what it can touch). A guest that searches the web (the Researcher) says on its card and in its
-View agent which plans can search for it, which connected one does, or which of your keys a search
-would bill ([research.md](research.md#paid-search)), in the Catalog's line for what a feature needs.
-The **@** list says it under the agent too, when it cannot search now or its search bills a key, and
-so does the chat as it joins. Every install size installs the entries the guests need
+what it can touch). When the
+agents' web searches bill a key ([research.md](research.md#paid-search)), the chat says so once, as
+the first agent joins. Every install size installs the entries the guests need
 (`harness/haskap_agents/agent_entries.py`).
 
 ## Guests
@@ -57,8 +55,6 @@ step's tool uses its own settings, as it does without Haskap.
 
 ### Helpers
 
-An [Experiment](../install/sizes.md#experiments): off until you install the Experiments.
-
 Haskap and every agent in the chat can ask **helpers**: up to four at once, each looking at one
 question from its own point of view (an accessibility specialist, a first-time user, a skeptic of
 the evidence), at most twice in a reply. Each helper is a short session of its own on the model of
@@ -76,9 +72,9 @@ While they work, each has a line under the agent's name saying what it does now.
 agent's message has one folded line, "Asked 2 helpers", which opens to each one's question, finding
 and sources. Stopping the agent stops its helpers (`harness/haskap_agents/helpers.py`).
 
-With the Experiments on, every agent in a chat also searches the web and reads pages itself, not
-only the Researcher. An agent of your own does only when it has **Web access**, and its helpers
-neither without it.
+Every agent in a chat also searches the web and reads pages itself, and can have a cited report
+made ([Web research](research.md#research-in-a-conversation)). An agent of your own does only when
+it has **Web access**, and its helpers neither without it.
 
 ### How an agent looks
 

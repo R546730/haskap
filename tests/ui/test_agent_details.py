@@ -1,7 +1,7 @@
 # tests/ui/test_agent_details.py
 # Purpose: Checks on the real UI server, offline, what an agent's View details and View agent's
 #   "How to use it" read and write (harness.ui.agent_details, harness.ui.agents_routes): the rows
-#   for Haskap, a built-in guest, the Researcher and an agent of the person's, each kind's
+#   for Haskap, a built-in guest and an agent of the person's, each kind's
 #   context in its own words (no Versions row); the skills grouped by pack with a line each;
 #   the "Available to @mention in chats" switch saved with the agent (no new version) and the
 #   composer's @ list following it; instructions saved as a new version through the custom
@@ -31,7 +31,7 @@ def _agent(**fields):
                           **fields})
 
 
-# Haskap, a built-in guest and the Researcher: their rows, each kind's context as the code does it
+# Haskap and a built-in guest: their rows, each kind's context as the code does it
 # (a guest never sees the conversation; Haskap's record and summary), read-only instructions, and
 # no Versions row anywhere.
 def test_details_of_haskap_and_the_built_in_guests(ui):
@@ -44,8 +44,9 @@ def test_details_of_haskap_and_the_built_in_guests(ui):
     assert "40 messages word for word" in ctx["Long conversations"]
     assert h["instructions"].startswith("# ") and "<!--" not in h["instructions"]
     s, c = call(ui, "GET", "/api/agents/critic/details")
-    assert s == 200 and c["kind"] == "guest" and c["tools"] == ["Read the catalog", "Claim a topic",
-                                                                 "Give its verdict"]
+    assert s == 200 and c["kind"] == "guest" and c["tools"] == [
+        "Read the catalog", "Search the web", "Have a cited report made", "Ask helpers",
+        "Give its verdict"]
     [pack] = c["skills"]
     assert pack["entry"] == "premortem" and pack["count"] == 1
     assert pack["skills"][0]["name"] == "premortem"
@@ -53,10 +54,7 @@ def test_details_of_haskap_and_the_built_in_guests(ui):
     assert "It never sees the rest of the conversation." in ctx["Each turn it sees"]
     assert ctx["Long conversations"].startswith("no change for it")
     assert c["limits"].startswith("Up to 15 minutes a turn.")
-    assert "No files, commands or web." in c["can_touch"]
-    s, r = call(ui, "GET", "/api/agents/researcher/details")
-    assert s == 200 and r["kind"] == "researcher" and "Web search" in r["tools"]
-    assert "last five answers" in r["context"][0]["text"]
+    assert "No files or commands." in c["can_touch"]
     assert call(ui, "GET", "/api/agents/nobody/details")[0] == 404
 
 

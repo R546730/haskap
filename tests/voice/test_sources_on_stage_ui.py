@@ -1,7 +1,7 @@
 # tests/voice/test_sources_on_stage_ui.py
-# Purpose: Checks the Researcher's Sources card on a voice call's stage in the real page in
-#   headless Chrome, with the real Excalidraw build: the person invites the Researcher, it
-#   answers (a scripted session over stand-in engines), Haskap shows its card on the stage and
+# Purpose: Checks a cited report's Sources card on a voice call's stage in the real page in
+#   headless Chrome, with the real Excalidraw build: the person asks for a
+#   report made earlier (a stand-in run), Haskap shows its card on the stage and
 #   circles a source by its anchor (source:2), and the circle lands around that source's row; at
 #   a phone's width in the dark theme the card fits the stage.
 # Used by: pytest (scripts/run_tests.py collects it). Run on its own (one browser file at a time).
@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import pytest
 
-from harness.haskap_agents import planner, researcher
+from harness.haskap_agents import planner, research
 from harness.voice import call, call_route
 from tests.haskap_agents.test_haskap_agents import CLAUDE, opener
-from tests.haskap_agents.test_researcher import GOOD, Engines
+from tests.haskap_agents.test_research import Reports
 from tests.support import browser, owner_auth_world, signin
 from tests.voice.test_voice_call_stage_ui import tools  # noqa: F401
 from tests.voice.test_voice_call_ui import Engine, _shot, _until
@@ -29,20 +29,20 @@ pytestmark = [pytest.mark.browser,
 def world(tools, monkeypatch):  # noqa: F811
     monkeypatch.setenv("HASKAP_TOOLCHAINS", str(tools))
     monkeypatch.setattr(call_route, "ready", lambda: None)
-    monkeypatch.setattr(researcher, "ENGINES", Engines())
+    monkeypatch.setattr(research, "REPORTS", Reports(done=True))
     eng = Engine()
     monkeypatch.setattr(call, "make_engine", lambda: eng)
     op, _made = opener(
-        [[("text", "Hello! What would you like to do?")]],
-        # The Researcher's turn on the call, then Haskap's (its call session).
-        [[("call", "quick_answer", {"question": "How hardy is haskap?"}),
-          ("call", "give_answer", GOOD), ("text", "")]],
+        [[("call", "research_report", {"question": "The history of haskap"}),
+          ("text", "Started.")]],
+        # Haskap's turn on the call (its call session).
         [[("call", "share_on_stage", {"what": "sources"}),
           ("call", "draw_on_stage", {"shape": "circle", "at": "source:2"}),
-          ("text", "The Researcher found it is hardy to about minus forty-six.")]])
+          ("text", "Here is the report.")]])
     agents = call.Agents
     monkeypatch.setattr(call, "Agents", lambda: agents(opener=op))
     v = planner.start("I want to grow haskap berries", CLAUDE, opener=op)
+    research.settle(v["id"])
     yield {"cid": v["id"], "engine": eng}
     for c in list(call.CALLS.values()):
         c.ended = True
@@ -56,7 +56,7 @@ ROW = """const w = document.querySelector('[data-part=vc-wrap]').getBoundingClie
   return [r.left - w.left, r.top - w.top, r.width, r.height];"""
 
 
-def test_haskap_shows_the_researchers_sources_and_points_at_one(auth, world, tmp_path):
+def test_haskap_shows_a_reports_sources_and_points_at_one(auth, world, tmp_path):
     cid, eng = world["cid"], world["engine"]
     auth.enroll()
     session = auth.sign_in()
@@ -69,7 +69,7 @@ def test_haskap_shows_the_researchers_sources_and_points_at_one(auth, world, tmp
                 "'[data-part=agent-conversation]'), 30000); await until(() => window.HaskapCall, 30000);"
                 f" window.HaskapCall.start({cid!r}); return 1", timeout=60)
         _until(page, "document.querySelectorAll('.vcall .vc-tile').length === 2")
-        eng.segments.put(b"Invite the Researcher: how hardy is haskap?")
+        eng.segments.put(b"Show me the report.")
         _until(page, "!!document.querySelector('.vc-shown [data-part=sources-card] [data-part=sources-list] li')", 60000)
         answer = planner.get(cid)["answers"][-1]
         key = f"sources:{answer['id']}"

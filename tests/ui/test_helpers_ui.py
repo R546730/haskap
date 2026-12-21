@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from harness.haskap_agents import groupchat, researcher
+from harness.haskap_agents import groupchat, research
 from tests.planning.test_team_tree_ui import world  # noqa: F401
 from tests.support.browser import Page
 from tests.support.shots import shots_folder
@@ -51,13 +51,13 @@ def _helper(finding):
 @pytest.mark.parametrize("width,height", SIZES)
 def test_helpers_show_while_they_work_and_stay_in_the_agents_steps(chat, tmp_path, monkeypatch,  # noqa: F811
                                                                    width, height):
-    def search(conv, query, connection, *, backend=None, limit=6, by=researcher.ID):
+    def search(conv, query, connection, *, backend=None, limit=6, by="haskap"):
         hits = [{"title": "WCAG 2.2", "url": URL, "snippet": "4.5:1", "date": "", "site": "w3.org"}]
-        researcher.record(conv, {"kind": "search", "query": query, "agent": by,
+        research.record(conv, {"kind": "search", "query": query, "agent": by,
                                  "status": "searched", "results": hits})
         return hits
 
-    monkeypatch.setattr(researcher, "web_search", search)
+    monkeypatch.setattr(research, "web_search", search)
     page, ctl = Page(tmp_path / f"chrome-{width}", width=width, height=height), chat["ctl"]
     try:
         cid = _open(page, chat)

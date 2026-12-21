@@ -467,7 +467,7 @@
     // A block of the deliverable shown: its nth heading, paragraph, list item, table or picture.
     m = /^block:(\d+)$/.exec(at);
     if (m) { const b = deliverableBlocks(holder)[Number(m[1]) - 1]; return b ? rel(b.getBoundingClientRect()) : null; }
-    // A source of the Researcher's Sources card shown (page/sources.js): its row in the list.
+    // A source of a report's Sources card shown (page/sources.js): its row in the list.
     m = /^source:(\d+)$/.exec(at);
     if (m) { const li = holder.querySelector('[data-part=sources-list] li[data-n="' + m[1] + '"]');
       return li ? rel(li.getBoundingClientRect()) : null; }
@@ -1665,10 +1665,10 @@
         if (files.length && typeof erDiffFile === 'function') files.forEach(f => out.push(erDiffFile(f)));
         else out.push(mk('div', null, r.why || T('It changed no file yet.')));
       } else if (st.kind === 'sources') {
-        // The Researcher's Sources card, as the chat draws it (page/sources.js).
+        // A report's Sources card, as the chat draws it (page/sources.js).
         const card = ((conv && conv.answers) || []).find(x => x.id === st.answer);
         if (card && typeof hostSourcesCard === 'function') out.push(hostSourcesCard(card, {}));
-        else out.push(mk('div', null, T('The Researcher’s answer is not here any more.')));
+        else out.push(mk('div', null, T('That report is not here any more.')));
       } else if (st.kind === 'file') {
         if (st.image) {
           const r = await raw('/api/voice/call/file?c=' + encodeURIComponent(this.cid)).catch(() => null);

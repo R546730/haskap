@@ -2,7 +2,7 @@
 # Purpose: What Haskap and its guests do in a conversation, recorded call by call while the turn
 #   runs: every tool call made through Haskap's MCP server (harness.haskap_agents.tools.Server:
 #   its workspace tools, its readers read_document, query_data and inspect_archive, its catalog
-#   lookups, Library finds, the Researcher's web searches and page reads, the guests' tools),
+#   lookups, Library finds, web searches and page reads, the guests' tools),
 #   each with its start and end time, the tool, a short safe summary of its arguments (paths, the
 #   query, the command; never a file's contents or a secret, each value capped), a summary of its
 #   result (counts, exit status, matches, the size written), its state (running, done, failed,
@@ -14,7 +14,7 @@
 # Used by: harness.haskap_agents.tools (Server.call: Recorder), harness.haskap_agents.conversation
 #   (a turn of Haskap's: turn; Conversation.add tags each message with the running turn;
 #   Conversation.view: view), harness.haskap_agents.groupchat (a guest's turn), harness.
-#   haskap_agents.workspace_tools and researcher (what a call adds: note, refuse), harness.ui.
+#   haskap_agents.workspace_tools and research (what a call adds: note, refuse), harness.ui.
 #   workspace_routes (the whole diff: diff_of), harness.voice.call (a question waiting for the
 #   person's yes: wait_for_yes, answered; the running turn for the call's tiles: running),
 #   tests/haskap_agents/test_activity.py.
@@ -100,13 +100,10 @@ KINDS = {
     "list_machines": ("list_machines", "look"), "check_fit": ("check_fit", "look"),
     "find_library": ("library", ""), "search_memory": ("memory", ""),
     "web_search": ("web_search", "web"), "read_page": ("read_page", "web"),
-    # (A question asked of a research engine is drawn as any web search is, naming no engine:
-    # any agent that searches the web shows the same way.)
-    "quick_answer": ("web_search", "web"), "deep_research": ("deep_research", ""),
-    "give_answer": ("give_answer", ""),
+    "research_report": ("deep_research", ""),
     "ask_questions": ("ask_questions", ""), "propose_task": ("propose_task", ""),
     "propose_workflow": ("propose_workflow", ""), "invite_guest": ("invite_guest", ""),
-    "ask_researcher": ("ask_researcher", ""), "propose_agent": ("propose_agent", ""),
+    "propose_agent": ("propose_agent", ""),
     "remember": ("remember", ""),
     "give_verdict": ("give_verdict", ""), "remember_request": ("standing", ""),
     "forget_request": ("standing", ""), "show_deliverable": ("show_deliverable", ""),
@@ -139,9 +136,8 @@ _SAFE = {
     "query_data": ("sources", "sql", "max_rows"), "inspect_archive": ("command", "path", "entry"),
     "read_entry": ("id",), "check_fit": ("entry", "machine"), "search_tools": ("query", "needs", "k"),
     "find_library": ("words", "kind", "days", "attach"), "search_memory": ("query", "scope"),
-    "web_search": ("query",), "read_page": ("url",), "quick_answer": ("question",),
-    "deep_research": ("question",), "invite_guest": ("guest",),
-    "ask_researcher": ("question", "depth"),
+    "web_search": ("query",), "read_page": ("url",), "research_report": ("question",),
+    "invite_guest": ("guest",),
     "give_verdict": ("verdict",), "propose_task": ("title",), "propose_agent": ("name",),
     "wait_install": ("entry", "name"), "model_switch": ("from", "to", "why"),
     "ask_helpers": (), "report": (),
@@ -296,7 +292,7 @@ def preparing(cid: str, who: str, tool: str = "") -> None:
 
 
 # Returns: Conversation ``cid``'s running turn of agent ``who`` (the latest), else its latest
-#   running turn of anyone (a call made for the turn under way: the researcher Haskap asked),
+#   running turn of anyone (a call made for the turn under way),
 #   or None. Hold _MU.
 def _turn_of(cid: str, who: str = "") -> dict | None:
     live = _TURNS.get(cid) or []
@@ -562,7 +558,7 @@ def _target(tool: str, a: dict) -> str:
                                       else "your Library")
     if tool == "read_page":
         return a.get("url") or ""
-    if tool in ("quick_answer", "deep_research", "ask_researcher"):
+    if tool == "research_report":
         return q(a.get("question"))
     if tool == "invite_guest":
         return str(a.get("guest") or "a guest")
@@ -679,10 +675,6 @@ def _result(tool: str, args: dict, text: str, error: bool) -> dict:
             d = _json_after(text.split("\n", 1)[1] if "\n" in text else text)
             if isinstance(d, dict):
                 out["meta"] = safe(d.get("title") or "1 page", 120)
-        elif tool == "quick_answer":
-            d = _json_after(text.split("\n", 1)[1] if "\n" in text else text)
-            n = len((d or {}).get("sources") or [])
-            out["meta"] = f"{n} source{'s' if n != 1 else ''}"
         elif tool == "find_library":
             d = _json_after(text)
             items = (d or {}).get("items") if isinstance(d, dict) else None

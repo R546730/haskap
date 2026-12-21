@@ -1,8 +1,8 @@
 // harness/ui/page/entry_run.js
 // Purpose: A run on the LangGraph host (#entryrun/<id>). A plan's run lives in the conversation it
 //   was started from, so its address opens that conversation with the run's panel beside the chat
-//   (page/conversation_run.js). A run one of Haskap's own agents started with one entry (the
-//   Researcher's engines, an entry's service) has no conversation: its page is its title in the
+//   (page/conversation_run.js). A run one of Haskap's own agents started with one entry (a
+//   cited report, an entry's service) has no conversation: its page is its title in the
 //   page's left gutter (page/title_gutter.js) and the same parts as a conversation's run: the
 //   Workspace button that says how it is doing, its quiet notes, your notes to a step through the
 //   composer and Haskap's proposals to put one of your agents in (Apply, Not now), its questions

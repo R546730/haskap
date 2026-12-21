@@ -8,7 +8,7 @@ it. The person can page, stop, open it in the chat and draw.
 
 - `share_on_stage` shows what the chat would show as a card: `plan` (the proposed plan with
   its graph), `options` (its alternatives), `run` (a run's progress), `change` (a run's diff),
-  `file` (a Library file), `sources` (the Researcher's answer with its citations and sources),
+  `file` (a Library file), `sources` (a cited report with its sources),
   `board` (a blank board to draw on), or `nothing`.
 - While a run lives in the conversation, three more: `graph` (the run's live workflow graph:
   it updates in place as steps move, the working step pulses, and the person can click a step

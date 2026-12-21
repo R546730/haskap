@@ -377,7 +377,7 @@ class Conversation:
         return self.root / f"{self.id}.gateway"
 
     # Returns: What the conversation spent on keys: its sessions through Haskap's proxy, and the
-    #   Researcher's searches on a key (harness.haskap_agents.paid_search); its whole limit when
+    #   agents' searches on a key (harness.haskap_agents.paid_search); its whole limit when
     #   what its searches spent cannot be read.
     def _spent(self) -> float:
         from harness.haskap_agents import gateway, paid_search
@@ -462,7 +462,7 @@ class Conversation:
             if who == "card":
                 lines.append(f"[Guest verdict] {m['text']}")
             elif who == "sources":
-                lines.append(f"[Researcher answer] {m['text'][:1500]}")
+                lines.append(f"[Research report] {m['text'][:1500]}")
             else:
                 label = {"person": "Person", "haskap": "Haskap", "system": "System"}.get(
                     who, "You")
@@ -491,13 +491,13 @@ class Conversation:
                 if not c.get("given_to_agent"):
                     c["given_to_agent"] = True
                     out.append(card_text(c))
-            # The Researcher's answers (its Sources cards), as they read.
+            # The reports made here (their Sources cards), as they read.
             for a in self.doc.get("answers") or []:
-                if not a.get("given_to_agent") and a.get("status") in ("answered", "nothing"):
+                if not a.get("given_to_agent") and a.get("status") == "answered":
                     a["given_to_agent"] = True
                     answers.append(f"Q: {a.get('question')} A: {str(a.get('answer'))[:1500]}")
         return "\n".join([f"[Guest verdict] {t}" for t in out]
-                         + [f"[Researcher answer] {t}" for t in answers])
+                         + [f"[Research report] {t}" for t in answers])
 
     # ---- one turn
 

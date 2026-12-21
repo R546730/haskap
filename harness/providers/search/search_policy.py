@@ -2,7 +2,7 @@
 # Purpose: The rules of web search that hold whoever searches: why paid search is refused
 #   without its authorization, and that fetching a search engine's result page is a search.
 # Used by: harness.runtime.dispatch_gate (PAID_NOT_AUTHORIZED), harness.entries.search_service
-#   and harness.haskap_agents.researcher (is_search_url).
+#   and harness.haskap_agents.research (is_search_url).
 # Nothing here sends a request.
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ _SEARCH_PAGES = re.compile(
 
 # Whether url is a search engine's result page (_SEARCH_PAGES). The fetch_url tool
 # refuses such a URL for an agent without web search (harness.entries.search_service,
-# harness.haskap_agents.researcher), so
+# harness.haskap_agents.research), so
 # reading a page cannot stand in for a search.
 def is_search_url(url: str) -> bool:
     return bool(_SEARCH_PAGES.match(str(url or "").strip()))

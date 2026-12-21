@@ -910,8 +910,6 @@ function awViewAgent(a, opts){
   });
   if (runs.length) row(T('Runs'), ...runs).dataset.part = 'agent-runs';
   // What its web search needs: the Catalog's own row of a feature's needs (page/catalog.js).
-  const optional = catalogOptional(a);
-  if (optional) row(catalogOptionalName(a), optional).dataset.part = 'agent-optional';
   // Skills: the skills an agent of the person's carries, one line each: the GitHub mark and the
   // skill's name linked to its pack at the pinned version, then its pack, licence and risk,
   // dimmed ("· from Premortem · MIT · Risk: Low"), and what stops it when its pack is gone.
@@ -1653,7 +1651,7 @@ function awProblem(text, part){
   return [el('br'), p];
 }
 
-// One card: name, maker, what it does, model line, what its web search needs (catalogFeatureNeeds), its View buttons (an agent's View agent holds
+// One card: name, maker, what it does, model line, its View buttons (an agent's View agent holds
 // its models and its Spread models pill; View details, everything else: awViewDetails). opts
 // (an agent's card in a conversation, awProposedCard): {noBy (no "By" line: who made it is not
 // known in a chat), id, view (), details () (what its two buttons open), head (a node before
@@ -1677,7 +1675,6 @@ function awCard(x, kind, opts){
   if (!o.noBy) { const by = el('p', 'aw-by'); by.append(...awWords(T('By {who}'), {who: () => awMaker(x.by)})); by.dataset.part = 'card-by'; c.append(by); }
   c.append(el('p', 'aw-does', x.does || ''));
   if (x.model) c.append(el('p', 'aw-model', x.model));
-  if (kind === 'agent') c.append(...catalogFeatureNeeds(x));
   for (const n of o.more || []) if (n) c.append(n);
   // An agent's ⋯ (every agent but Haskap): its menu as a conversation's row has it (page/trash.js
   // openConvMenu), with Delete agent.

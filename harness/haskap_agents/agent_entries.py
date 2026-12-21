@@ -5,15 +5,15 @@
 #   entries are installed with every size without a list of their own.
 # Used by: harness.setup_sizes (what Light, Medium and the default installation add to the
 #   popular entries), harness.setup_cli (whose agents an entry that does not run here is for),
-#   harness.ui.agents_page (the entries a guest runs), tests/haskap_agents/test_agent_entries.py,
+#   tests/haskap_agents/test_agent_entries.py,
 #   tests/installation/test_setup_sizes.py.
 #
 # An agent uses an entry in one of three ways:
 #   host   the pinned program its session (or a saved agent's step) runs on: Claude Code and
 #          Codex, of which each connection uses one (a skill pack's step chooses between the
 #          same two, harness.entries.packs.choose_host).
-#   run    it starts the entry as a run, so the entry is installed (the Researcher: GPT
-#          Researcher).
+#   run    it starts the entry as a run, so the entry is installed (a cited report: GPT
+#          Researcher, harness.haskap_agents.research).
 #   skill  it is given the pack's SKILL.md as text, from the pack's pinned source. Nothing of
 #          the pack runs, so only its source has to be here: a pack that is nothing else is
 #          installed (its install fetches the source), one whose installation is more (Scientific
@@ -27,6 +27,8 @@ from dataclasses import dataclass
 HOST, RUN, SKILL = "host", "run", "skill"
 # Who uses the skill of a run's "Explain this", as users() names it.
 EXPLAIN_THIS = "Explain this (a run's help)"
+# What runs GPT Researcher: any agent of a chat may have a report made, so it is no one agent's.
+REPORTS = "agents' cited reports"
 
 
 # One entry Haskap's agents need: its id, how it is used (HOST, RUN or SKILL) and the names of
@@ -49,15 +51,16 @@ def hosts() -> list[str]:
 
 
 # Returns: Every entry Haskap's own agents need, each use of it once: the hosts, then each guest's
-#   in their order, then the skill a run's "Explain this" is given (harness.host.needs_you).
+#   in their order, the one a cited report runs, then the skill a run's "Explain this" is given (harness.host.needs_you).
 def needs() -> list[Need]:
-    from harness.haskap_agents import groupchat
+    from harness.haskap_agents import groupchat, research
     from harness.host import needs_you
 
     out: dict[tuple[str, str], list[str]] = {(e, HOST): ["Haskap's agents"] for e in hosts()}
     for g in groupchat.GUESTS.values():
         for entry, use in g.needs():
             out.setdefault((entry, use), []).append(g.name)
+    out.setdefault((research.ENTRY, RUN), []).append(REPORTS)
     for entry, use in needs_you.skill_guest().needs():
         out.setdefault((entry, use), []).append(EXPLAIN_THIS)
     return [Need(e, use, tuple(names)) for (e, use), names in out.items()]
@@ -91,16 +94,3 @@ def sources(listed: dict) -> list[str]:
 def users(entry_id: str) -> list[str]:
     return list(dict.fromkeys(x for n in needs() if n.entry == entry_id and n.use != HOST
                               for x in n.agents))
-
-
-# Returns: The manifests of the listed entries guest ``g`` runs (not a pack whose skill it is
-#   given as text), in order.
-def runs(g) -> list:
-    from harness.entries import registry
-
-    found = []
-    for entry_id, use in g.needs():
-        e = registry.get(entry_id) if use == RUN else None
-        if e is not None:
-            found.append(e.manifest)
-    return found

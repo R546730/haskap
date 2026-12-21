@@ -3,8 +3,8 @@
 #   search costs, which key a search goes to, the one request each vendor documents for it, and
 #   what its answer returned and was billed.
 # Used by: harness.providers.search.routes (which keys can search), harness.entries.search_service
-#   (an entry's searches when no connected plan can search), harness.haskap_agents.paid_search (the
-#   Researcher's own), harness.runtime.proxy (handle_fixed, content_usd), harness.ui.paid_search_view.
+#   (an entry's searches when no connected plan can search), harness.haskap_agents.paid_search (a
+#   conversation's agents'), harness.runtime.proxy (handle_fixed, content_usd), harness.ui.paid_search_view.
 #
 # Paid search is off until the person turns it on (harness.runtime.search_settings, paid_on), and
 # is used only when no connected plan can search. Every search is sent by the Haskap process

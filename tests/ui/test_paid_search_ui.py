@@ -195,62 +195,6 @@ def test_off_on_and_one_key_several_keys_or_a_plan(journey, tmp_path):
         page.close()
 
 
-MENTION = """
-  const box = document.querySelector('#main textarea, .composer textarea, textarea');
-  box.focus(); box.value = ''; box.dispatchEvent(new Event('input', {bubbles: true}));
-  await until(() => !document.querySelector('.cmp-mention-opt'), 5000);
-  box.value = '@res'; box.selectionStart = box.selectionEnd = box.value.length;
-  box.dispatchEvent(new Event('input', {bubbles: true}));
-  await until(() => document.querySelector('.cmp-mention-opt'), 10000);"""
-
-
-def test_the_mention_list_says_what_the_researchers_search_needs_or_bills(journey, tmp_path):
-    from harness.entries import search_service
-    from harness.runtime import provider_keys, search_settings
-
-    page = _page(journey, tmp_path)
-
-    def line():
-        page.js("location.hash = ''; dispatchEvent(new Event('haskap-search-changed')); await until(() => document.querySelector('textarea'), 10000); await new Promise(r => setTimeout(r, 300)); return 1")
-        return page.js(MENTION + """
-          return [...document.querySelectorAll('.cmp-mention-opt')].map(o => [o.querySelector('.cmp-mention-name').textContent,
-            (o.querySelector('[data-part=composer-mention-need]') || {textContent: ''}).textContent])""")
-
-    try:
-        for c in sv.KEYS:
-            provider_keys.delete(c)
-        (got,) = line()
-        assert got[0] == "Researcher" and got[1].startswith("* Web search needs a ChatGPT, Claude")
-        _shots(page, "mention-none", MENTION)
-        provider_keys.save("openai", sv.KEYS["openai"])
-        (got,) = line()
-        assert "paid web search turned on (your OpenAI API key: $10 per 1,000" in got[1]
-        _shots(page, "mention-off", MENTION)
-        search_settings.save_paid(on=True, confirm=True)
-        (got,) = line()
-        assert got[1] == ("* Web search bills your OpenAI API key: $10 per 1,000 searches, plus "
-                          "tokens")
-        _shots(page, "mention-bills", MENTION)
-        # Every other agent's row is as it was.
-        page.js("""const box = document.querySelector('textarea'); box.value = '@'; box.selectionStart = box.selectionEnd = 1;
-          box.dispatchEvent(new Event('input', {bubbles: true})); await until(() => document.querySelectorAll('.cmp-mention-opt').length > 2, 10000); return 1""")
-        assert page.js("return document.querySelectorAll('[data-part=composer-mention-need]').length") == 1
-        with pytest.MonkeyPatch.context() as m:
-            m.setattr(search_service, "plans", lambda rts=None: [
-                {"name": "Claude", "available": True}])
-            (got,) = line()
-            assert got == ["Researcher", ""]
-        # The card's line and its link to the setting.
-        got = page.js("""const a = (await api('/api/agents/library')).agents.find(x => x.id === 'researcher');
-          const n = catalogOptional(a); document.body.append(n); return {text: n.innerText, go: n.querySelector('button').textContent}""")
-        assert "Web search bills your OpenAI API key" in got["text"] and got["go"] == "Change it in Settings"
-        assert page.js("document.querySelector('[data-part=catalog-optional-go]').click(); return location.hash") \
-            == "#settings/models/paid-search"
-        assert not page.errors, page.errors
-    finally:
-        page.close()
-
-
 def test_a_runs_record_says_what_its_searches_were_billed(journey, tmp_path):
     page = _page(journey, tmp_path)
     from harness.entries import search_service

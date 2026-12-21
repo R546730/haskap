@@ -570,12 +570,13 @@ function npAtMentions(node){
   return you;
 }
 
-// The Researcher's answer: its Sources card (page/sources.js), by its name and mark as a guest
-// speaks, its card found in the conversation's answers (v.answers) by the message's id.
+// A cited report an agent had made: its Sources card (page/sources.js), by the name and mark of the
+// agent that asked for it, its card found in the conversation's answers (v.answers) by the message's id.
 function npSources(m, v){
-  const d = el('div', 'np-msg'); d.dataset.who = 'guest'; d.dataset.part = 'np-sources'; d.dataset.mark = 'R';
+  const d = el('div', 'np-msg'), own = !m.guest || m.guest === 'haskap'; d.dataset.part = 'np-sources';
+  d.dataset.who = own ? 'planner' : 'guest'; if (own) { d.dataset.mark = ''; d.dataset.logo = ''; } else d.dataset.mark = (m.name || '?')[0].toUpperCase();
   const c = ((v && v.answers) || []).find(x => x.id === m.answer) || {status: 'answered', answer: m.text || ''};
-  d.append(el('div', 'np-who', (m.name || T('Researcher')) + (m.spoken ? ' · ' + T('spoken') : '')),
+  d.append(el('div', 'np-who', (m.name || 'Haskap') + (m.spoken ? ' · ' + T('spoken') : '')),
     typeof hostSourcesCard === 'function' ? hostSourcesCard(c) : md(m.text || ''));
   return d;
 }
@@ -608,10 +609,8 @@ const NP_TL_WORDS = {
   memory: [T('Searching the conversation for {what}'), T('Searched the conversation for {what}'), T('Could not search the conversation for {what}'), T('Searching the conversation for'), T('Searched the conversation for'), T('Could not search the conversation for'), T('search the conversation for {what}'), T('search the conversation for')],
   web_search: [T('Searching the web for {what}'), T('Searched the web for {what}'), T('Could not search the web for {what}'), T('Searching the web for'), T('Searched the web for'), T('Could not search the web for'), T('search the web for {what}'), T('search the web for')], read_page: [T('Reading {what}'), T('Read {what}'), T('Could not read {what}'), T('Reading'), T('Read'), T('Could not read'), T('read {what}'), T('read')],
   deep_research: [T('Starting research on {what}'), T('Started research on {what}'), T('Could not start research on {what}'), T('Starting research on'), T('Started research on'), T('Could not start research on'), T('start research on {what}'), T('start research on')],
-  give_answer: [T('Checking its answer {what}'), T('Checked its answer {what}'), T('Could not keep its answer {what}'), T('Checking its answer'), T('Checked its answer'), T('Could not keep its answer'), T('keep its answer {what}'), T('keep its answer')],
   ask_questions: [T('Asking you {what}'), T('Asked you {what}'), T('Could not ask you {what}'), T('Asking you'), T('Asked you'), T('Could not ask you'), T('ask you {what}'), T('ask you')], propose_task: [T('Proposing the plan {what}'), T('Proposed the plan {what}'), T('Could not propose the plan {what}'), T('Proposing the plan'), T('Proposed the plan'), T('Could not propose the plan'), T('propose the plan {what}'), T('propose the plan')],
   propose_workflow: [T('Proposing a workflow {what}'), T('Proposed a workflow {what}'), T('Could not propose a workflow {what}'), T('Proposing a workflow'), T('Proposed a workflow'), T('Could not propose a workflow'), T('propose a workflow {what}'), T('propose a workflow')], invite_guest: [T('Inviting {what}'), T('Invited {what}'), T('Could not invite {what}'), T('Inviting'), T('Invited'), T('Could not invite'), T('invite {what}'), T('invite')],
-  ask_researcher: [T('Asking the Researcher {what}'), T('Asked the Researcher {what}'), T('Could not ask the Researcher {what}'), T('Asking the Researcher'), T('Asked the Researcher'), T('Could not ask the Researcher'), T('ask the Researcher {what}'), T('ask the Researcher')],
   propose_agent: [T('Proposing the agent {what}'), T('Proposed the agent {what}'), T('Could not propose the agent {what}'), T('Proposing the agent'), T('Proposed the agent'), T('Could not propose the agent'), T('propose the agent {what}'), T('propose the agent')],
   remember: [T('Remembering what you asked {what}'), T('Remembered what you asked {what}'), T('Could not remember what you asked {what}'), T('Remembering what you asked'), T('Remembered what you asked'), T('Could not remember what you asked'), T('remember what you asked {what}'), T('remember what you asked')],
   give_verdict: [T('Giving its verdict: {what}'), T('Gave its verdict: {what}'), T('Could not give its verdict: {what}'), T('Giving its verdict:'), T('Gave its verdict:'), T('Could not give its verdict:'), T('give its verdict: {what}'), T('give its verdict:')],
@@ -663,9 +662,9 @@ const NP_TL_SUM = {read: n => plural(n, T('read {n} file', {n}), T('read {n} fil
 // How many helpers a step asked, in words.
 const npHelperCount = a => { const n = (a.helpers || []).length; return n ? plural(n, T('{n} helper', {n}), T('{n} helpers', {n})) : ''; };
 const NP_TL_OWN = {ask_questions: T('asked you questions'), propose_task: T('proposed a plan'), propose_workflow: T('proposed a workflow'),
-  invite_guest: T('invited a guest'), ask_helpers: T('asked helpers'), ask_researcher: T('asked the Researcher'), propose_agent: T('proposed an agent'),
+  invite_guest: T('invited a guest'), ask_helpers: T('asked helpers'), propose_agent: T('proposed an agent'),
   remember: T('remembered what you asked'), give_verdict: T('gave its verdict'),
-  give_answer: T('checked its answer'), deep_research: T('started research'), standing: T('updated your standing requests'),
+  deep_research: T('started research'), standing: T('updated your standing requests'),
   show_deliverable: T('showed a deliverable'), propose_change: T('proposed a change'), tell_step: T('passed on your note'),
   ask_yes: T('asked for your yes'), wait_install: T('waited for an install')};
 const NP_TL_LOOK = new Set(['list_entries', 'read_entry', 'search_tools', 'list_agents', 'list_machines', 'check_fit']);
@@ -1549,7 +1548,7 @@ async function renderAgentConversation(cid){
     // (Faster while a reply is being written, so its words come in as they are written.)
     const drafting = Object.keys(v.drafts || {}).length > 0;
     if (v.speaking || drafting) follow(drafting ? NP_DRAFT_POLL_MS : NP_POLL_MS);
-    // The Researcher's research in depth runs for minutes: read again now and then until its
+    // A cited report runs for minutes: read again now and then until its
     // report is in (the server takes it from its run when it ends).
     else if ((v.answers || []).some(a => a.status === 'researching')) follow(NP_POLL_MS * 5);
     // A crew: teammates speak, and Haskap answers them: read again every few seconds.
@@ -1641,7 +1640,7 @@ async function renderAgentConversation(cid){
         d.dataset.at = String(m.at || 0); msgs.append(d); return;
       }
       const d = m.who === 'sources' ? npSources(m, v) : m.asks ? npAsk(cid, m, refresh) : npMessage(m);
-      withTimeline(d, m); if (m.who === 'guest') npTint(d, m.guest, v);
+      withTimeline(d, m); if (m.who === 'guest' || m.who === 'sources') npTint(d, m.guest, v);
       // What Haskap showed of its run (a deliverable in its viewer) and proposed (a change to the
       // running plan, as a card), beneath its reply (page/conversation_run.js).
       if (m.who === 'planner' && typeof crShown === 'function') d.append(...crShown(cid, m), ...crProposals(cid, m));

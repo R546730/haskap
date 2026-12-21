@@ -1,8 +1,8 @@
 # harness/ui/host_runs.py
 # Purpose: Host runs and their page. No page starts a run here: Haskap starts every run from its
 #   conversation (harness.ui.plan_runs: a plan's Start run, which goes through launch). What
-#   Haskap's own agents start with one entry (the Researcher's engines: harness.haskap_agents.
-#   researcher; an installed entry's service and extras: harness.ui.entry_setup_routes) goes
+#   Haskap's own agents start with one entry (a cited report: harness.haskap_agents.
+#   research; an installed entry's service and extras: harness.ui.entry_setup_routes) goes
 #   through start, held to the same checks as a plan (start_form: installed, a connection it
 #   works on, where it runs, a required sign-in with its vendor, the person's own confirmation
 #   of a dual-use entry, the accounts its task needs): the run itself is a one-step host
@@ -16,7 +16,7 @@
 # Used by: harness.ui.entries_routes (the paths below, after the owner's session and the
 #   same-site rule were checked), which also finds a host run's folder here for the Results
 #   viewers (run_dir); harness.ui.plan_runs (a plan's run is started by launch and has the same
-#   page); harness.haskap_agents.researcher and harness.ui.entry_setup_routes (start);
+#   page); harness.haskap_agents.research and harness.ui.entry_setup_routes (start);
 #   harness/ui/page/entry_run.js and page/conversation_run.js.
 #
 # Everything a run does is done by the LangGraph host (harness.host): this module only writes
@@ -29,7 +29,7 @@
 # (No path starts a run: start() is called in-process by Haskap's own agents, which also give
 #  "purpose": "service" (an entry's long-lived service, harness.entries.services), "setup"
 #  (a setup step its page shows as an install, ending without a decision) or "agent" (an
-#  agent's own tool, which it reports on in the chat: the Researcher's engines).)
+#  agent's own tool, which it reports on in the chat: a cited report).)
 # GET  /api/entry-runs                    the host runs, newest first (each with its "purpose":
 #                                           "" for a run the person started, else what Haskap
 #                                           started it for in the background, and what it waits
@@ -653,7 +653,7 @@ def _usd(value) -> tuple[float | None, str]:
     return usd, ""
 
 
-# Starts one entry for one of Haskap's own agents (the Researcher's engines, an installed
+# Starts one entry for one of Haskap's own agents (a cited report, an installed
 # entry's service or extras); no page reaches it. Held to the same checks as a plan's Start.
 # Inputs: body {"task", "entry_point", "model" ("route/model"; none for an entry that calls no
 #   model), "works_on" ("documents" | "project" | "nothing"), "documents" (attachment ids),

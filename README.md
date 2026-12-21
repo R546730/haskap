@@ -48,8 +48,8 @@ project built for exactly that step, already used and tested by many people, and
 into one pipeline that you run from a conversation.
 
 - **Talk it through before anything runs.** Start a conversation and @mention agents to test
-  the idea first: the Critic, the Red team, the Assumption auditor, the Reviewer
-  and the Researcher, or agents you made yourself. Nothing starts until you say so
+  the idea first: the Critic, the Red team, the Assumption auditor
+  and the Reviewer, or agents you made yourself. Nothing starts until you say so
   ([Agents](docs/guides/agents.md)).
 - **A plan built from the catalog.** Describe what you want. Haskap asks what it needs and
   proposes a workflow from 112 catalog entries: coding agents (OpenCode, Codex, OpenHands,

@@ -5,7 +5,7 @@
 #           area it asks first, "Critic has something to add", with Let it speak and Not now.
 #     join  it joins in on its own when something lands in its area.
 #     team  it joins in, and works with the others: it may @mention another agent in the chat to
-#           ask it something ("@researcher, check this"), which then answers, and @you to get the
+#           ask it something ("@reviewer, check this"), which then answers, and @you to get the
 #           person's attention (a "needs you" notification) when the agents agree or the person
 #           must decide.
 #   Haskap has two: ask (it asks before it replies to the agents' points and revises the plan

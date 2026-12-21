@@ -69,7 +69,7 @@ def register(subparsers) -> None:
                         "everyday entries, the document readers and tool search) or full (every "
                         "entry); what is installed already is kept")
     r.add_argument("--experiments", action="store_true",
-                   help="also install the Experiments: Crews, voice calls and helpers in a chat "
+                   help="also install the Experiments: Crews and voice calls in a group chat "
                         "(the voices and the stage's tools; harness.experiments)")
     r.set_defaults(func=cmd_run)
 
@@ -277,7 +277,7 @@ def _not_for_here(m) -> str:
             f"{support.platform_name(here)}")
 
 
-# Returns: " Haskap's Researcher uses it." for an entry one of Haskap's own agents uses, else "".
+# Returns: " Used by Haskap's Critic." for an entry one of Haskap's own agents uses, else "".
 def _for_agents(entry_id: str) -> str:
     from harness.haskap_agents import agent_entries
 
@@ -285,7 +285,7 @@ def _for_agents(entry_id: str) -> str:
     if not names:
         return ""
     who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-    return f" Haskap's {who} use{'s' if len(names) == 1 else ''} it."
+    return f" Used by Haskap's {who}."
 
 
 # Fetches the pinned source of each pack of ``ids`` that is not here yet (harness.entries.upstream:

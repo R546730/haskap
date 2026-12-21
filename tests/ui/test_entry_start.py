@@ -146,26 +146,20 @@ def test_starting_a_scanner_on_the_project(ui, ready):  # noqa: F811
     assert "--test-command=go test ./..." in started[-1]
 
 
-# The Researcher's two starts of GPT Researcher (harness.haskap_agents.researcher.HostEngines): its
-# quick answer and its report, each a host run of that entry point, on nothing of the person's, with
-# the question as its task.
-def test_the_researchers_engines_start_gpt_researchers_two_ways_of_working(ui, ready):  # noqa: F811
-    from harness.haskap_agents import researcher
+# A cited report an agent had made (harness.haskap_agents.research.HostReports): a host run of GPT
+# Researcher's report, on nothing of the person's, with the question as its task.
+def test_an_agents_report_starts_gpt_researcher(ui, ready):  # noqa: F811
+    from harness.haskap_agents import research
 
     state, started = ready
-    quick = next(p for p in form_of(ui, GPT)[1]["entry_points"] if p["id"] == "quick")
-    assert quick["task"] == "required" and "nothing" in [o["id"] for o in quick["works_on"]]
-    engines = researcher.HostEngines()
-    engines.state = state
+    reports = research.HostReports()
+    reports.state = state
     model = CONNS[0]["ref"]
-    runs = [engines._start(researcher.QUICK, researcher.QUICK_POINT, "How hardy?", model),
-            engines._start(researcher.DEEP, researcher.DEEP_POINT, "Its history", model)]
-    assert len(started) == 2 and len(set(runs)) == 2
-    for argv, point, task in zip(started, ("quick", "research"), ("How hardy?", "Its history"),
-                                 strict=True):
-        run = hw.load(Path(argv[argv.index("run") + 1])).node("run")
-        assert (run.entry, run.entry_point, run.task) == (GPT, point, task)
-        assert _arg(argv, "--model") == model and "--no-search" not in argv
+    assert reports.start("Its history", model)
+    [argv] = started
+    run = hw.load(Path(argv[argv.index("run") + 1])).node("run")
+    assert (run.entry, run.entry_point, run.task) == (GPT, "research", "Its history")
+    assert _arg(argv, "--model") == model and "--no-search" not in argv
 
 
 # The start form says whether the entry gets web search and pages through Haskap and its

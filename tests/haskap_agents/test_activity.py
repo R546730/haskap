@@ -318,8 +318,8 @@ def test_a_call_marked_refused_by_its_tool_says_why(home):
         return "Refused: the query names a private address", True
 
     srv = tools.Server([tools.Spec("web_search", "", tools._obj({"query": {"type": "string"}}),
-                                   search)], recorder=activity.Recorder(cid, root, "researcher",
-                                                                        "Researcher"))
+                                   search)], recorder=activity.Recorder(cid, root, "critic",
+                                                                        "Critic"))
     try:
         srv.call("web_search", {"query": "intranet login page"})
     finally:

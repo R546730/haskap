@@ -959,7 +959,7 @@ Settings and the page:
       text sent to another Haskap or to GitHub. `tests/ui/test_server_words.py`.
       Text that reaches both a model and the page (2026-12-06): run-change refusals
       (`run_changes.ChangeRefused`), a run's note (`steering.NoteRefused`, `steer_folder`'s
-      "error_en"), a run's start errors (`host_runs._both`: the Researcher reads "error_en"),
+      "error_en"), a run's start errors (`host_runs._both`: an agent asking for a report reads "error_en"),
       the start form's blockers, the approval mode words; a model is given the English, the page
       the person's language. Notifications keep their sayings (Stored text below), and name the
       conversation they are about ("name"), and the server's dates say the month in the

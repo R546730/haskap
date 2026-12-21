@@ -81,7 +81,7 @@ more of the conversation above or below, its edge fades out softly under that ba
 or over the message box.
 
 **Guests.** Typing @ and an agent's name brings that agent into the
-conversation: Haskap's guests (the Critic, the Reviewer, the Researcher
+conversation: Haskap's guests (the Critic, the Reviewer
 and others) and the owner's saved agents. There is no limit on how many; past four, the chat
 says once that more agents make replies slower and dearer, as each turn reads
 what they all said. Guests only suggest: a change to the run comes from Haskap

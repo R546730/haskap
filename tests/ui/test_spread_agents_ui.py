@@ -29,7 +29,7 @@ from tests.support.shots import shots_folder
 from tests.ui.test_model_picker import _hover, _media, pytestmark, six  # noqa: F401
 
 SHOTS = shots_folder("spread-view-agent")
-BUILT_IN = ["critic", "red-team", "assumptions", "reviewer", "researcher"]
+BUILT_IN = ["critic", "red-team", "assumptions", "reviewer"]
 
 TOP = """await until(() => document.getElementById('aw-together') && document.querySelector('#agent-card-critic'), 30000);
 const b = document.getElementById('aw-together'), head = document.querySelector('.aw-head');

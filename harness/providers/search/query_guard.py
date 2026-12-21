@@ -1,6 +1,6 @@
 # harness/providers/search/query_guard.py
 # Purpose: Refuses a web search query that is too long, carries a credential or looks like pasted code.
-# Used by: harness.haskap_agents.researcher, harness.providers.search.key_search.
+# Used by: harness.haskap_agents.research, harness.providers.search.key_search.
 
 # Checks a query that Haskap's own web_search tool is about to send for an agent
 # (through a helper turn on another subscription, or the paid Kimi Platform search).

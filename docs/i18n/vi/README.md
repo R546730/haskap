@@ -52,8 +52,8 @@ chỉ làm qua loa. Haskap giao mỗi bước cho một dự án mã nguồn m�
 chuyện.
 
 - **Bàn bạc trước khi chạy bất cứ thứ gì.** Mở một cuộc trò chuyện và @mention các agent để thử
-  thách ý tưởng trước: Critic, **Red team**, **Assumption auditor**, Reviewer và
-  Researcher, hoặc các agent bạn tự tạo. Không có gì bắt đầu cho đến khi bạn lên tiếng
+  thách ý tưởng trước: Critic, **Red team**, **Assumption auditor** và
+  Reviewer, hoặc các agent bạn tự tạo. Không có gì bắt đầu cho đến khi bạn lên tiếng
   ([Agent](../../guides/agents.md)).
 - **Kế hoạch dựng từ danh mục.** Mô tả điều bạn muốn. Haskap hỏi những gì nó cần và đề xuất một
   workflow từ 112 mục trong danh mục: agent lập trình (OpenCode, Codex, OpenHands, Aider và nhiều

@@ -55,7 +55,7 @@ conversation.
 
 - **En discuter avant de lancer quoi que ce soit.** Commencez une conversation et @mentionnez des
   agents pour mettre d'abord l'idée à l'épreuve : le Critic, le **Red team**,
-  l'**Assumption auditor**, le Reviewer et le Researcher, ou des agents que vous avez
+  l'**Assumption auditor** et le Reviewer, ou des agents que vous avez
   créés vous-même. Rien ne démarre tant que vous ne l'avez pas dit
   ([Agents](../../guides/agents.md)).
 - **Un plan construit à partir du catalogue.** Décrivez ce que vous voulez. Haskap demande ce dont

@@ -1,6 +1,6 @@
 // harness/ui/page/experiments.js
 // Purpose: Settings, System, Experiments (harness.experiments, GET/POST /api/experiments): Crews
-//   voice calls in a group chat, and helpers for its agents, still being shaped, so off unless installed. Each is a row of
+//   and voice calls in a group chat, still being shaped, so off unless installed. Each is a row of
 //   its own that opens to what it is (bullets); below them, off, what installing downloads, with Install (or Turn on, when everything is on this
 //   computer already); while installing, a bar and how much has arrived; on, Turn off (what was
 //   downloaded stays). A change reloads the page, which then shows them or hides them
@@ -42,10 +42,7 @@ async function experimentsCard(){
     feature('calls', T('Voice calls'), [T('Talk with Haskap and the agents in a group chat; your voice cuts anyone off.'),
       T('Voices made on this computer, with captions.'),
       T('A stage where Haskap draws and shows slides while you talk.'),
-      T('Starts from the round button by the message box, in voice mode.')]),
-    feature('helpers', T('Helpers for the agents'), [T('Haskap and the agents in a group chat can ask up to four helpers at once, each looking at one question from its own point of view.'),
-      T('A helper only reads and reports to the agent that asked, on that agent’s model. You see what each one did and found.'),
-      T('Every agent can search the web itself, not only the Researcher. Your own agents need Web access for it.'), T('Nothing to download.')]));
+      T('Starts from the round button by the message box, in voice mode.')]));
   const body = el('div'); card.append(body);
   let timer = null, installing = false;
   const draw = async () => {

@@ -15,7 +15,7 @@
 #   effort setting (Kimi Code, the GLM Coding Plan) uses its own default either way. Haskap's own
 #   effort is the one chosen in the chat box (Conversation's "effort"), not this. Runs are not
 #   changed by it: each step's tool sends its own settings, as it does without Haskap.
-# Used by: harness.haskap_agents.groupchat (each agent's turn), harness.haskap_agents.researcher,
+# Used by: harness.haskap_agents.groupchat (each agent's turn), harness.haskap_agents.research,
 #   harness.ui.agents_page (the control), harness.ui.agents_routes (its save, the control for
 #   all), tests/haskap_agents/test_effort.py.
 
