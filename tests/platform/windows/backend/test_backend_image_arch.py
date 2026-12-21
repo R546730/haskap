@@ -72,18 +72,30 @@ class BaseImagePinTests(unittest.TestCase):
 
     def test_every_script_the_helper_embeds_reaches_its_build(self):
         # haskap-helper embeds each script it acts for (include_bytes!, at build time): each must
-        # be copied into the build stage, or the image's Rust build stops.
+        # be in the build stage at the path the crate reads it from, or the image's Rust build
+        # stops.
         entry = ROOT / 'harness/platform/shared/sandbox-helpers/src/entry.rs'
         crate = entry.parent
         embedded = sorted({Path(os.path.normpath(crate / rel)).relative_to(ROOT).as_posix()
                            for rel in re.findall(r'include_bytes!\("([^"]+)"\)', entry.read_text(encoding='utf-8'))})
         self.assertTrue(embedded)
         stage = (BACKEND / 'Dockerfile').read_text(encoding="utf-8").split('\nFROM ')[1]
-        copied = [w for line in stage.replace('\\\n', ' ').splitlines()
-                  if line.startswith('COPY ') for w in line.split()[1:-1]]
+        # Where each embedded script lands: a copied folder's contents go under the destination,
+        # a copied file goes into a destination that ends in "/", else becomes it.
+        landed = set()
+        for line in stage.replace('\\\n', ' ').splitlines():
+            if not line.startswith('COPY '):
+                continue
+            *sources, dest = line.split()[1:]
+            for source in (s.rstrip('/') for s in sources):
+                for path in embedded:
+                    if path.startswith(source + '/'):
+                        landed.add(dest.rstrip('/') + path[len(source):])
+                    elif path == source:
+                        landed.add(dest + Path(path).name if dest.endswith('/') else dest)
         for path in embedded:
-            self.assertTrue(any(path == c or path.startswith(c.rstrip('/') + '/') for c in copied),
-                            f'{path} is embedded in haskap-helper but not copied into its build')
+            self.assertIn(f'/src/{path}', landed,
+                          f'{path} is embedded in haskap-helper but not in its build at that path')
 
 
 class EngineArchitectureTests(unittest.TestCase):

@@ -15,9 +15,11 @@ name: Security suite on ARM64 and x86-64
 on:
   workflow_dispatch:
   pull_request:
-    branches: [ui/glass-desktop]
+    branches: [main]
     paths:
       - 'harness/runtime/**'
+      - 'harness/platform/**'
+      - 'adapters/_shared/injail/**'
       - 'tests/security/**'
       - 'tests/support/**'
       - 'scripts/run_tests.py'
@@ -27,9 +29,11 @@ on:
       - 'requirements.lock'
       - '.github/workflows/security-arm64.yml'
   push:
-    branches: [ui/glass-desktop]
+    branches: [main]
     paths:
       - 'harness/runtime/**'
+      - 'harness/platform/**'
+      - 'adapters/_shared/injail/**'
       - 'tests/security/**'
       - 'tests/support/**'
       - 'scripts/run_tests.py'

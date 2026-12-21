@@ -6,6 +6,7 @@ on:
     paths:
       - 'desktop/**'
       - 'harness/**'
+      - 'adapters/_shared/injail/**'
       - 'config/**'
       - 'system_upstream/*/.haskap-upstream.json'
       - 'scripts/**'
@@ -15,12 +16,13 @@ on:
       - 'pyproject.toml'
       - 'requirements.lock'
       - '.github/workflows/desktop-build.yml'
-  # Pull requests into the desktop branch get the same package builds before merge.
+  # Pull requests into main get the same package builds before merge.
   pull_request:
-    branches: [ui/glass-desktop]
+    branches: [main]
     paths:
       - 'desktop/**'
       - 'harness/**'
+      - 'adapters/_shared/injail/**'
       - 'config/**'
       - 'system_upstream/*/.haskap-upstream.json'
       - 'scripts/**'

@@ -132,6 +132,7 @@ import contextlib, http.server, json, os, socket, socketserver, subprocess, sys,
 from pathlib import Path
 args = json.loads(sys.argv[1])
 sys.path.insert(0, args["root"])
+from adapters._shared.injail import unix_client
 # This process makes no name lookup of its own: only the registry's name resolves
 # (the proxy's own lookup), and nothing is looked up in reverse. Before any stand-in
 # starts, since HTTPServer names itself with socket.getfqdn: a reverse lookup of the
