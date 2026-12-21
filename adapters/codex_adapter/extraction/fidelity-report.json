@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "branch_coverage": "69/69",
+  "branch_coverage": "76/76",
   "missing": [],
   "forbidden": [],
   "undeclared": [],
@@ -409,6 +409,46 @@
       ]
     },
     {
+      "case": "images",
+      "ok": true,
+      "problems": [],
+      "exit_status": "completed",
+      "arms": [
+        "context.check:below_limit",
+        "model.profile:direct",
+        "model.reply:completed",
+        "tool.arguments:invalid",
+        "tool.arguments:valid",
+        "tool.dispatch:view_image",
+        "turn.end:completed",
+        "turn.next:final",
+        "turn.next:tool_calls",
+        "view_image.result:bad_detail",
+        "view_image.result:invalid",
+        "view_image.result:not_a_file",
+        "view_image.result:not_found",
+        "view_image.result:shown",
+        "view_image.result:unknown_environment"
+      ]
+    },
+    {
+      "case": "images-fallback-model",
+      "ok": true,
+      "problems": [],
+      "exit_status": "completed",
+      "arms": [
+        "context.check:below_limit",
+        "model.profile:fallback",
+        "model.reply:completed",
+        "tool.arguments:valid",
+        "tool.dispatch:view_image",
+        "turn.end:completed",
+        "turn.next:final",
+        "turn.next:tool_calls",
+        "view_image.result:shown"
+      ]
+    },
+    {
       "case": "code-mode-answer",
       "ok": true,
       "problems": [],
@@ -445,6 +485,23 @@
       "arms": [
         "code_mode.script:failed",
         "code_mode.script:source_invalid",
+        "context.check:below_limit",
+        "model.profile:code_mode",
+        "model.reply:completed",
+        "tool.dispatch:code_mode_exec",
+        "turn.end:completed",
+        "turn.next:final",
+        "turn.next:tool_calls"
+      ]
+    },
+    {
+      "case": "code-mode-images",
+      "ok": true,
+      "problems": [],
+      "exit_status": "completed",
+      "arms": [
+        "code_mode.script:completed",
+        "code_mode.script:failed",
         "context.check:below_limit",
         "model.profile:code_mode",
         "model.reply:completed",

@@ -18,7 +18,14 @@ import struct
 import subprocess
 import time
 
-from harness.extract.responses_agent import ArgsError, formatted_truncate, parse_args
+from harness.extract import images
+from harness.extract.responses_agent import (
+    ArgsError,
+    approx_tokens,
+    formatted_truncate,
+    parse_args,
+    truncate_middle_tokens,
+)
 
 
 class CodeModeError(RuntimeError):
@@ -158,7 +165,10 @@ class Session:
     def _output(self, response: dict, max_tokens: int | None):
         (variant, body), = response.items()
         items = [{"type": "input_text", "text": c.get("text", "")}
-                 for c in body.get("content_items") or [] if c.get("type") == "input_text"]
+                 if c.get("type") == "input_text" else
+                 {"type": "input_image", "image_url": c.get("image_url", "")}
+                 for c in body.get("content_items") or []
+                 if c.get("type") in ("input_text", "input_image")]
         status = {"Yielded": f"Script running with cell ID {body.get('cell_id')}",
                   "Terminated": "Script terminated"}.get(
             variant, "Script completed" if body.get("error_text") is None else "Script failed")
@@ -168,14 +178,23 @@ class Session:
         if body.get("error_text") is not None:
             items.append({"type": "input_text", "text": f"Script error:\n{body['error_text']}"})
         limit = int(max_tokens) if max_tokens is not None else self.rt["default_max_output_tokens"]
-        joined = "\n".join(i["text"] for i in items)
-        if items and len(joined.encode("utf-8")) > limit * 4:
-            items = [{"type": "input_text", "text": formatted_truncate(joined, limit)}]
+        items = [i if i["type"] == "input_text" else self._image(i["image_url"])
+                 for i in _truncated(items, limit)]
         seconds = round(int(body.get("code_mode_host_duration_ns") or 0) / 1e9, 1)
         header = {"type": "input_text",
                   "text": f"{status}\nWall time {seconds:.1f} seconds\nOutput:\n"}
         out = [header, *items]
         return out[0]["text"] if len(out) == 1 else out
+
+    # Returns: The content item a script's image ``url`` is sent as: a data URL's image within the
+    #   model's budget, or the spec's text for one that is not an image.
+    def _image(self, url: str) -> dict:
+        if not url.lower().startswith("data:"):
+            return {"type": "input_image", "image_url": url}
+        try:
+            return self.ex._image_item(images.from_data_url(url))
+        except images.InvalidImage:
+            return {"type": "input_text", "text": self.rt["image_omitted"]}
 
     # Runs the model's `exec` call ``call``.
     # Returns: Its output (a string, or content items).
@@ -258,6 +277,39 @@ class Session:
             self.proc.kill()
 
 
+# Returns: The content items ``items`` within ``limit`` tokens of text, as Codex cuts them: text
+#   alone is joined and cut in its middle under a warning; with an image among it, each text
+#   takes from what is left, the first that does not fit is cut, those after it are left out and
+#   counted, and every image is kept.
+def _truncated(items: list[dict], limit: int) -> list[dict]:
+    if all(i["type"] == "input_text" for i in items):
+        joined = "\n".join(i["text"] for i in items)
+        if items and len(joined.encode("utf-8")) > limit * 4:
+            return [{"type": "input_text", "text": formatted_truncate(joined, limit)}]
+        return items
+    out, left, omitted = [], limit, 0
+    for i in items:
+        if i["type"] != "input_text":
+            out.append(i)
+            continue
+        text = i["text"]
+        if not text:
+            continue
+        if left == 0:
+            omitted += 1
+            continue
+        cost = approx_tokens(text)
+        if cost <= left:
+            out.append(i)
+            left -= cost
+        else:
+            out.append({"type": "input_text", "text": truncate_middle_tokens(text, left)})
+            left = 0
+    if omitted:
+        out.append({"type": "input_text", "text": f"[omitted {omitted} text items ...]"})
+    return out
+
+
 class _NestedError(Exception):
     """A nested tool call failed: the script's promise is rejected with this message."""
 
@@ -290,4 +342,6 @@ def nested_call(ex, name: str, kind: str, payload) -> object:
         return ex._exec_json(args)
     if name == "write_stdin":
         return ex._write_stdin_json(args)
+    if name == "view_image":
+        return ex._view_image_json(args)
     raise _NestedError(ex.meta["dispatch"]["unsupported"].replace("{name}", name))

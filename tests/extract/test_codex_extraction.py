@@ -37,12 +37,6 @@ from harness.extract import (
 )
 
 CFG = clone.load_config("codex")
-# The pinned Codex offers its models view_image, which the extracted agent has not got yet (the
-# requests in adapters/codex_adapter/extraction/wire were captured with it off). Strict: these
-# tests fail as soon as the two agree, so this mark goes with the difference.
-VIEW_IMAGE = pytest.mark.xfail(
-    sys.platform != "win32", strict=True,
-    reason="the extracted Codex agent has no view_image yet")
 
 
 def _builder():
@@ -389,7 +383,6 @@ def _no_sleep(_s: float) -> None:
 
 @pytest.mark.slow
 @pytest.mark.skipif(not _ready(), reason="Codex is not installed here, or no sandbox")
-@VIEW_IMAGE
 def test_the_whole_suite_agrees_with_full_branch_coverage(tmp_path):
     report = fidelity.run_wire_suite(CFG, tmp_path, sleep=_no_sleep)
     failing = {c.case: c.problems for c in report.cases if not c.ok}
@@ -403,7 +396,6 @@ def test_the_whole_suite_agrees_with_full_branch_coverage(tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.skipif(not _ready(), reason="Codex is not installed here, or no sandbox")
-@VIEW_IMAGE
 def test_a_wrong_spec_is_caught(tmp_path, doc):
     bad = copy.deepcopy(doc)
     meta = bad["metadata"]["haskap"]

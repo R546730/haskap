@@ -49,7 +49,8 @@ RUNTIME_FILES = ("harness/extract/__init__.py", "harness/extract/agentspec.py",
 # executor adds (paths from the checkout's root).
 RESPONSES = "openai-responses"
 RESPONSES_FILES = ("harness/extract/responses_agent.py", "harness/extract/responses_standin.py",
-                   "harness/extract/code_mode.py", "harness/platform/windows/windows_terminal.py")
+                   "harness/extract/code_mode.py", "harness/extract/images.py",
+                   "harness/platform/windows/windows_terminal.py")
 # The pure-Python libraries the reference executor imports, staged (their .py files only,
 # from Haskap's own pinned environment, requirements.lock) under lib/ for an agent run on
 # the system's python3 (a Responses agent: its entry has no Python environment).
@@ -421,8 +422,10 @@ class Runner:
         if task is None:
             raise ValueError(f"{self.agent.id} needs a task")
         responses = is_responses(self.agent)
+        reads: tuple[Path, ...] = ()
         if responses:
             from harness.entries import broker
+            from harness.extract import images
 
             try:
                 # (On Windows its name alone: the jail runs Haskap's own interpreter for it.)
@@ -446,12 +449,16 @@ class Runner:
             record = Path(ctx.scratch).parent / RECORD
             record.mkdir(parents=True, exist_ok=True)
             request.update(self._responses(ctx, plan))
+            if ctx.compute == "local":
+                # (A machine is not sent Haskap's interpreter: images go whole from there.)
+                program, reads = images.program(staged / "harness/extract/images.py")
+                request["settings"]["image_program"] = program
             request["trajectory"] = str(record / RECORD_FILE)
             rw = tuple(dict.fromkeys((*plan.rw, record)))
         else:
             request.update(self._litellm(ctx))
         (staged / "request.json").write_text(json.dumps(request, indent=1), encoding="utf-8")
-        ro = tuple(dict.fromkeys((*plan.ro, staged, shared)))
+        ro = tuple(dict.fromkeys((*plan.ro, staged, shared, *reads)))
         env = plan.env
         if sys.platform == "win32":
             from adapters._shared import model_env

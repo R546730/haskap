@@ -131,14 +131,33 @@ def snapshot(root: Path) -> dict:
     return out
 
 
-# Returns: ``root`` made, holding ``files``.
+# Returns: ``root`` made, holding ``files``: each a text, or a picture to draw ({"image": "PNG",
+#   "size": [width, height]}: a gradient, the same every time; "cut": its first bytes alone).
 def _workspace(root: Path, files: dict) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    for rel, text in (files or {}).items():
+    for rel, held in (files or {}).items():
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
+        if isinstance(held, dict):
+            p.write_bytes(_picture(held))
+        else:
+            p.write_text(held, encoding="utf-8")
     return root
+
+
+# Returns: The bytes of the picture ``held`` describes (_workspace).
+def _picture(held: dict) -> bytes:
+    import io
+
+    from PIL import Image
+
+    size = tuple(held["size"])
+    across = Image.linear_gradient("L").rotate(90).resize(size)
+    down = Image.linear_gradient("L").resize(size)
+    made = io.BytesIO()
+    Image.merge("RGB", (across, down, across.transpose(Image.Transpose.FLIP_LEFT_RIGHT))).save(
+        made, held["image"])
+    return made.getvalue()[:held.get("cut")]
 
 
 # Runs entry ``entry_id``'s ``entry_point`` (unmodified, in its jail) on ``task`` with the
@@ -401,6 +420,12 @@ def _profile_kind(doc: dict, body: dict) -> str:
     return "direct" if "apply_patch" in names else "fallback"
 
 
+# Returns: Whether ``text`` is the spec's text ``template``, its {placeholders} filled in.
+def _worded(template: str, text: str) -> bool:
+    parts = re.split(r"\{[a-z_]+\}", template)
+    return re.fullmatch(".*".join(map(re.escape, parts)), text, flags=re.DOTALL) is not None
+
+
 # Returns: The arms of ``output`` (a tool call's output text) for a call of ``name``.
 def call_arms(doc: dict, name: str, kind: str, output, offered: dict) -> list[tuple[str, str]]:
     meta = _meta(doc)
@@ -457,6 +482,13 @@ def call_arms(doc: dict, name: str, kind: str, output, offered: dict) -> list[tu
         arms.append(("code_mode.script", "running" if status.startswith("Script running")
                      else {"Script completed": "completed", "Script failed": "failed",
                            "Script terminated": "terminated"}.get(status, "?" + status)))
+    if impl == "view_image":
+        arms.append(("tool.arguments", "valid"))
+        rules = rt["view_image"]
+        arms.append(("view_image.result", "shown" if isinstance(output, list) else next(
+            (arm for arm in ("invalid", "not_found", "not_a_file", "bad_detail", "unreadable",
+                             "unknown_environment")
+             if _worded(rules[arm], text)), "?" + text[:60])))
     if impl == "apply_patch":
         arms.append(("apply_patch.result", "verification_failed" if text.startswith(
             rt["apply_patch"]["failed"].split("{")[0]) else "applied"))
