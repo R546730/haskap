@@ -36,14 +36,14 @@ _STR = {"type": "string"}
 _STRS = {"type": "array", "items": {"type": "string"}}
 
 RECIPE_STEP = tools._obj({
-    "entry": {**_STR, "description": "The catalog entry (a skill pack too) doing this step: its "
-              "id from list_entries or search_tools; left out for a step done by saved_agent"},
+    "entry": {**_STR, "description": (
+        "The catalog entry (a skill pack too) that does it; left out with "
+        "saved_agent")},
     "entry_point": _STR,
     "title": tools.STEP_TITLE,
     "does": {**_STR, "description": "What this step does, in a few words"},
     "saved_agent": tools.SAVED_AGENT,
-    "agent": {**_STR, "description": "An agent extracted from the entry (its id from "
-              "list_agents) that does this step"},
+    "agent": {**_STR, "description": "An agent extracted from the entry (its id from list_agents)"},
     "uses": {"type": "array", "items": {"type": "integer"},
              "description": "Earlier step numbers whose results it takes"},
     "check": tools.PLAN_STEP["properties"]["check"]}, ["does"])
@@ -57,23 +57,20 @@ RECIPE_SCHEMA = tools._obj({
     "inputs": {"type": "array", "maxItems": store.MAX_INPUTS, "items": tools._obj({
         "name": {**_STR, "description": "Short, as the person would say it (\"What to fix\")"},
         "hint": {**_STR, "description": "A few words on what to give"},
-        "default": {**_STR, "description": "Used when the person gives none (\"The chosen "
-                    "project\"); leave it out when they must say it each time"}},
+        "default": {**_STR, "description": (
+            "Used when the person gives none; left out when they must say it")}},
         ["name", "hint"]),
-        "description": "What it asks for each time it is used: the parts that change (what to "
-                       "fix, the question, the repository)"},
-    "checks": {**_STRS, "description": "Its checks, in words (Haskap's checks of what the steps "
-               "made, and the person's decision, are always there)"},
+        "description": "What it asks for each time: the parts that change"},
+    "checks": {**_STRS, "description": (
+        "Its checks, in words, beside Haskap's own and the person's decision")},
     "delivers": {**_STRS, "description": "What it delivers, in words"},
     "workflow": {"type": "object", "description": (
-        "Only when its steps in order are not enough (a loop, a host agent's turn, a person's "
-        "look part way): its own workflow in the haskap-host/1 format, using only the entries "
-        "its steps name. Left out, Haskap builds it from the steps as it does a plan's")}},
+        "Only when its steps in order are not enough: its own, in the "
+        "haskap-host/1 format, of the entries its steps name")}},
     ["name", "description", "steps"])
 
 SAVE_SCHEMA = tools._obj({"version": {"type": "integer", "description": (
-    "The version of the proposed workflow the person asked to save (the latest when left "
-    "out)")}})
+    "Which version (default: the latest)")}})
 READ_SCHEMA = tools._obj({"id": {**_STR, "description": "The saved workflow's id, or its name"}},
                          ["id"])
 # A person's words that ask to save something.
@@ -84,30 +81,21 @@ _SAVE_WORDS = re.compile(r"\b(save|keep|store)\b", re.IGNORECASE)
 def specs(conv) -> list[tools.Spec]:
     return [
         tools.Spec("propose_reusable_workflow", (
-            "When the person wants a workflow they can use again (a recipe, not one task): "
-            "propose it as its own piece of your reply: its name, a one-line description, its "
-            "steps in order (each a catalog entry or skill pack, or one of the person's saved "
-            "agents from list_saved_agents, its version pinned now), the inputs it asks for each "
-            "time it is used, its checks and what it delivers. Haskap builds its haskap-host/1 "
-            "workflow from the steps and checks it as it does a plan's, and shows it with Save "
-            "workflow; it has no goal, kill criteria or Start run. Call again to revise it."),
+            "Propose a workflow the person can use again (a recipe, not one "
+            "task: no goal, no Start run); they save it. Call again to revise "
+            "it."),
             RECIPE_SCHEMA, lambda a: propose(conv, a)),
         tools.Spec("save_proposed_workflow", (
-            "Save the workflow you proposed, only when the person asked you to in their own "
-            "words (\"save it\"). Haskap checks their last message asks for it. Then only "
-            "confirm it was saved and where."),
+            "Save the workflow you proposed, only when the person's last message"
+            " asks for it."),
             SAVE_SCHEMA, lambda a: save_by_request(conv, a)),
         tools.Spec("list_saved_workflows", (
-            "List the person's saved and imported workflows: id, name, description, the inputs "
-            "each asks for each time (name, hint, default), its steps and how often it was "
-            "used. Use one on a task with propose_task's from_workflow. For a new piece of "
-            "work, check whether one fits the job; only when one does, offer it with "
-            "ask_questions. A workflow the person deleted is not listed."),
+            "List the person's saved workflows: what each does, the inputs it "
+            "asks for and its steps. propose_task's from_workflow uses one."),
             tools._obj({}), lambda _a: (json.dumps(listing(), indent=1), False)),
         tools.Spec("read_saved_workflow", (
-            "Read one saved or imported workflow by its id or name: everything list_saved_"
-            "workflows gives, with its checks, what it delivers and its haskap-host/1 "
-            "workflow."), READ_SCHEMA, read_one),
+            "Read one saved workflow whole, with its checks, what it delivers "
+            "and its haskap-host/1 workflow."), READ_SCHEMA, read_one),
     ]
 
 

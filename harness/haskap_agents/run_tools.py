@@ -143,17 +143,17 @@ def specs(conv) -> list[tools.Spec]:
                 "chat shows a quiet line when it does."), False
 
     return [
-        tools.Spec("show_deliverable", "Show one of the run's deliverables in the chat, beneath "
-                   "your reply, in its own viewer (a document formatted, code as its change, "
-                   "images, PDFs and tables in theirs), when the person asks to see it.",
+        tools.Spec("show_deliverable", (
+            "Show one of the run's deliverables in the chat, beneath your reply,"
+            " when the person asks to see it."),
                    SHOW_SCHEMA, show_deliverable),
-        tools.Spec("propose_change", "Propose a change to the running plan as a card the person "
-                   "applies: bring an agent in after a step (kind agent), move a step that has "
-                   "not run yet to another machine (kind machine), or give it another model (kind "
-                   "model). A step that has run already cannot change: offer to do it again in a "
-                   "second round instead.", CHANGE_SCHEMA, propose_change),
-        tools.Spec("tell_step", "Give the person's note to a step of the run (the one working "
-                   "now unless they name one): it goes into that step's next model request.",
+        tools.Spec("propose_change", (
+            "Propose a change to the running plan as a card the person applies: "
+            "bring an agent in after a step, or move a step that has not run yet"
+            " to another machine or model."), CHANGE_SCHEMA, propose_change),
+        tools.Spec("tell_step", (
+            "Give the person's note to a step of the run; it reaches it with its"
+            " next model request."),
                    NOTE_SCHEMA, tell_step),
     ]
 

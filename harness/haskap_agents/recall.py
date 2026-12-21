@@ -320,8 +320,9 @@ SEARCH_SCHEMA = tools._obj({
     "query": {**tools._STR, "description": "What to recall, in a few words (\"streaming "
               "decision\", \"which machine for tests\")"},
     "scope": {"type": "string", "enum": ["conversation", "all"],
-              "description": "conversation (the default): this conversation; all: every "
-                             "conversation the person had with Haskap"},
+              "description": (
+                  "conversation (the default), or all: every conversation the person "
+                  "had with Haskap")},
     "limit": {"type": "integer", "minimum": 1, "maximum": 20}}, ["query"])
 
 
@@ -345,11 +346,9 @@ def search_spec(conv) -> tools.Spec:
                                        | ({"conversation": h["cid"]} if h["cid"] != conv.id
                                           else {}) for h in hits]}, indent=1), False
 
-    return tools.Spec("search_memory", "Search everything said and done in this conversation "
-                      "(or, with scope all, in every conversation with Haskap): every message, "
-                      "run and deliverable, by keywords, with the date each was said. Use it for "
-                      "a detail older than the conversation you can see (\"what did we decide "
-                      "about streaming last week?\").", SEARCH_SCHEMA, search_memory)
+    return tools.Spec("search_memory", (
+        "Search everything said and done in this conversation, by keywords, "
+        "with the date of each: for a detail older than what you can see."), SEARCH_SCHEMA, search_memory)
 
 
 # ----------------------------------------------------------------- the rolling summary

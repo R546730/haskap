@@ -157,3 +157,26 @@ def test_only_what_changed_is_told():
     assert same.startswith("[Ledger: nothing changed") and "r1" in same and "Task" not in same
     gone = ledger.changes(OLD, OLD[:OLD.index("Runs:")] + "In the chat: Haskap (opus)")
     assert "No longer: Runs:" in gone and not gone.startswith("[Ledger: nothing")
+
+
+# What its tools are described with is given with every session too: kept short, each thing said once
+# (a step's fields with the plan, not again with each alternative; what an agent of the person's may do
+# in the guide to making one), and every tool still named with what it is for.
+def test_the_tools_are_described_once_and_shortly(home):
+    import json
+
+    from harness.catalog.enforcement import CAPABILITIES_SELECTABLE
+
+    op, _made = opener([[("text", "Hi.")]])
+    cid = planner.start("Fix my login bug", CLAUDE, opener=op)["id"]
+    conv = conversation.load(planner.Planner, cid)
+    specs = {s.name: s for s in conv.specs()}
+    size = sum(len(json.dumps([s.name, s.description, s.schema])) for s in specs.values())
+    assert size < 31_000 and all(20 < len(s.description) < 420 for s in specs.values())
+    task = specs["propose_task"].schema["properties"]
+    step, other = (task["plan"]["items"]["properties"],
+                   task["alternatives"]["items"]["properties"]["plan"]["items"]["properties"])
+    assert set(step) == set(other) and "description" in step["title"] and "description" not in other["title"]
+    assert other["check"]["properties"] == step["check"]["properties"]
+    said = guides.text("agents")
+    assert all(f"- `{k}`: {v.summary}" in said for k, v in CAPABILITIES_SELECTABLE.items())
