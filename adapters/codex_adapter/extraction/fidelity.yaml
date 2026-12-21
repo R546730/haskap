@@ -11,6 +11,7 @@
 # custom: [{name, input}], items: [...], think, usage, fault: cut, fail: {code},
 # incomplete: reason} or {status: <HTTP error>, error: {...}}
 # (harness.extract.responses_standin). "$session" is the session a command left running.
+# A file is its text, or a picture to draw (harness.extract.wire _picture).
 # A case whose commands are bash's has the same ones for PowerShell under ``windows``.
 schema: 1
 method: wire
@@ -312,6 +313,59 @@ cases:
     expect: {exit_status: completed, files: {},
              arms: ["model.profile:fallback", "tool.dispatch:unsupported_custom"]}
 
+  - id: images
+    summary: Images are looked at - ones within the budget as they are, larger ones scaled down, a
+      GIF as a PNG - and files that are missing, a folder, cut short or no image are not.
+    task: Look at the pictures.
+    files: &pictures
+      small.png: {image: PNG, size: [40, 30]}
+      small.jpg: {image: JPEG, size: [64, 48]}
+      small.webp: {image: WEBP, size: [50, 50]}
+      small.gif: {image: GIF, size: [33, 20]}
+      wide.png: {image: PNG, size: [7000, 100]}
+      large.jpg: {image: JPEG, size: [4000, 3000]}
+      cut.png: {image: PNG, size: [300, 300], cut: 400}
+      drawing.bmp: {image: BMP, size: [20, 20]}
+      notes.txt: "words\n"
+      folder/inside.txt: "words\n"
+    script:
+      - calls: [{name: view_image, arguments: {path: small.png}},
+                {name: view_image, arguments: {path: small.jpg, detail: original}},
+                {name: view_image, arguments: {path: ./folder/../small.webp, detail: high}}]
+      - calls: [{name: view_image, arguments: {path: small.gif}}]
+      - calls: [{name: view_image, arguments: {path: wide.png}}]
+      - calls: [{name: view_image, arguments: {path: large.jpg}}]
+      - calls: [{name: view_image, arguments: {path: missing.png}},
+                {name: view_image, arguments: {path: folder/}},
+                {name: view_image, arguments: {path: ""}},
+                {name: view_image, arguments: {path: notes.txt}},
+                {name: view_image, arguments: {path: cut.png}},
+                {name: view_image, arguments: {path: drawing.bmp}}]
+      - calls: [{name: view_image, arguments: {path: small.png, detail: low}},
+                {name: view_image, arguments: {path: small.png, environment_id: other}},
+                {name: view_image, arguments: {path: small.png, environment_id: local, more: 1}},
+                {name: view_image, arguments: {path: 7}},
+                {name: view_image, arguments: {}}]
+      - say: Done.
+    expect: {exit_status: completed,
+             arms: ["tool.dispatch:view_image", "view_image.result:shown",
+                    "view_image.result:not_found", "view_image.result:not_a_file",
+                    "view_image.result:invalid", "view_image.result:bad_detail",
+                    "view_image.result:unknown_environment"]}
+
+  - id: images-fallback-model
+    summary: A model the catalogue does not know is given images within the smaller budget,
+      whatever detail it asks for.
+    task: Look at the pictures.
+    model: gpt-5.4
+    files: *pictures
+    script:
+      - calls: [{name: view_image, arguments: {path: small.png}}]
+      - calls: [{name: view_image, arguments: {path: large.jpg, detail: original}}]
+      - calls: [{name: view_image, arguments: {path: wide.png}}]
+      - say: Done.
+    expect: {exit_status: completed, arms: ["view_image.result:shown", "model.profile:fallback"]}
+
   - id: code-mode-answer
     summary: A code-mode model (the catalogue's default kind) answers after one retry.
     task: Answer.
@@ -353,6 +407,23 @@ cases:
       - say: Done.
     expect: {exit_status: completed, files: {},
              arms: ["code_mode.script:failed", "code_mode.script:source_invalid"]}
+
+  - id: code-mode-images
+    summary: Scripts look at images and show them among their texts - scaled down, kept when the
+      texts are cut or the script fails - and are told of a file that is no image.
+    task: Look at the pictures in code mode.
+    model: gpt-6.1-sol
+    files: *pictures
+    script:
+      - custom: [{name: exec, input: "const r = await tools.view_image({path: \"small.png\"});\ntext(Object.keys(r));\ntext(r.image_url.slice(0, 60));\nimage(r);\ntext(\"after\");"}]
+      - custom: [{name: exec, input: "image(await tools.view_image({path: \"large.jpg\", detail: \"high\"}));\nimage(await tools.view_image({path: \"small.gif\"}));"}]
+      - custom: [{name: exec, input: "// @exec: {\"max_output_tokens\": 60}\ntext(\"one \".repeat(20));\nimage(await tools.view_image({path: \"small.jpg\"}));\ntext(\"\");\ntext(\"two \".repeat(400));\ntext(\"three\");\ntext(\"four\");"}]
+      - custom: [{name: exec, input: "image(\"data:image/png;base64,bm90IGFuIGltYWdl\");\ntext(\"shown\");"}]
+      - custom: [{name: exec, input: "image(await tools.view_image({path: \"small.webp\"}));\nthrow new Error(\"later\");"}]
+      - custom: [{name: exec, input: "for (const path of [\"missing.png\", \"folder\", \"notes.txt\", \"cut.png\"]) {\n  try { await tools.view_image({path}); } catch (e) { text(String(e)); }\n}\nawait tools.view_image({path: \"small.png\", detail: \"low\"});"}]
+      - say: Done.
+    expect: {exit_status: completed,
+             arms: ["code_mode.script:completed", "code_mode.script:failed"]}
 
   - id: code-mode-yield-and-wait
     summary: A script notifies, one yields and is waited on to completion, one is terminated,

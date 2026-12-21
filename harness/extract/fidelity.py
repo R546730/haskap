@@ -490,6 +490,11 @@ def _first_body_difference(a, b, where: str = "") -> str:
         if len(a) != len(b):
             return f"{where}: {len(a)} items != {len(b)}"
         return ""
+    if isinstance(a, str) and a.startswith("data:image/") and b.startswith("data:image/"):
+        from harness.extract import images
+
+        # (A scaled picture's bytes are its library's own: compared as the picture they show.)
+        return "" if images.same_image(a, b) else f"{where}: another picture"
     return "" if a == b else f"{where}: {json.dumps(a)[:200]} != {json.dumps(b)[:200]}"
 
 

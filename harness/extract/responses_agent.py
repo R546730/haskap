@@ -13,7 +13,8 @@
 #   the spec names them: commands through bash as unified exec runs them (sessions, yield,
 #   output truncation; on Windows PowerShell, as the pinned Codex runs them there), patches through the pinned binary's own apply_patch, hooks as the
 #   configured commands with the spec's payload, code-mode scripts through the pinned
-#   code-mode host (harness.extract.code_mode). On Windows the commands and hooks also get
+#   code-mode host (harness.extract.code_mode), images looked at as Codex readies them
+#   (harness.extract.images). On Windows the commands and hooks also get
 #   the system variables a Windows program needs to start (system_env).
 # Used by: harness.extract.wire (fidelity), tests/extract/test_codex_extraction.py. A host
 #   (harness/host) can use it as the reference semantics of these ops.
@@ -26,6 +27,7 @@ import os
 import random
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -36,7 +38,7 @@ from pathlib import Path
 
 from jinja2 import StrictUndefined, Template
 
-from harness.extract import agentspec
+from harness.extract import agentspec, images
 from harness.extract.executor import (
     Executor,
     Result,
@@ -785,7 +787,8 @@ class ResponsesExecutor(Executor):
     # Op: whether the context window is full (rules over the token estimate).
     def _op_token_status(self, node, h) -> str:
         tail = self._history()[self.state.get("after_model", 0):]
-        est = sum(approx_tokens(json.dumps(i, separators=(",", ":"))) for i in tail)
+        original = self.profile["images"]["detail"] == "original"
+        est = sum(_item_tokens(i, original) for i in tail)
         self.state["context_tokens"] = self.state["last_total_tokens"] + est
         self.state["auto_compact_limit"] = int(self.profile["auto_compact_token_limit"])
         return self._rules(h)
@@ -1057,6 +1060,84 @@ class ResponsesExecutor(Executor):
             raise _NestedError(str(e)) from e
         return self._exec_result_json(out, code, session, wall, args.get("max_output_tokens"))
 
+    # Tool: view_image. Returns: the image as the output's one content item, or the text of
+    #   why there is none.
+    def _tool_view_image(self, call: dict, tool: dict):
+        args = parse_args(call.get("arguments") or "", tool["argument_fields"])
+        self._record([("tool.arguments", "valid")])
+        try:
+            data = self._image_file(args)
+            item = self._image_item(data)
+        except images.InvalidImage:
+            self._record([("view_image.result", "invalid")])
+            return self.meta["tools_runtime"]["view_image"]["invalid"]
+        except _ToolFailed as e:
+            return str(e)
+        self._record([("view_image.result", "shown")])
+        return [item]
+
+    # Returns: The bytes of the file ``args`` name (a view_image call's), as they are.
+    # Errors: _ToolFailed with the model's text when it may not or cannot be read.
+    def _image_file(self, args: dict) -> bytes:
+        rt = self.meta["tools_runtime"]["view_image"]
+
+        # Returns: the failure ``arm``, worded by the spec's text of that name.
+        def failed(arm: str, **values) -> _ToolFailed:
+            self._record([("view_image.result", arm)])
+            text = rt[arm]
+            for k, v in values.items():
+                text = text.replace("{" + k + "}", str(v))
+            return _ToolFailed(text)
+
+        env_id = args.get("environment_id")
+        if env_id is not None and env_id not in rt["environments"]:
+            raise failed("unknown_environment", environment_id=env_id)
+        if args.get("detail") is not None and args["detail"] not in rt["details"]:
+            raise failed("bad_detail", detail=args["detail"])
+        path = os.path.normpath(os.path.join(self.settings["cwd"], args["path"]))
+        try:
+            mode = os.stat(path).st_mode
+        except (OSError, ValueError) as e:
+            raise failed("not_found", path=path, error=_os_error(e)) from e
+        if not stat.S_ISREG(mode):
+            raise failed("not_a_file", path=path)
+        try:
+            with open(path, "rb") as fh:
+                return fh.read(images.MAX_BYTES + 1)
+        except OSError as e:
+            raise failed("unreadable", path=path, error=_os_error(e)) from e
+
+    # Returns: The content item image ``data`` is sent as: within the model's budget, its detail
+    #   said to a model that is told it.
+    # Errors: images.InvalidImage.
+    def _image_item(self, data: bytes) -> dict:
+        how = self.profile["images"]
+        mime, made = images.prepare(
+            data, self.meta["tools_runtime"]["view_image"]["limits"][how["detail"]],
+            self.settings.get("image_program") or (),
+            **({"env": self.command_env, "preexec_fn": confined_child()}
+               if self.settings.get("image_program") else {}))
+        return {"type": "input_image", "image_url": images.data_url(mime, made),
+                **({"detail": how["detail"]} if how["send_detail"] else {})}
+
+    # Returns: view_image's code-mode result: the file as it is (what a script's image() then
+    #   shows is readied there: code_mode).
+    # Errors: _NestedError with the model's text.
+    def _view_image_json(self, args: dict) -> dict:
+        from harness.extract.code_mode import _NestedError
+
+        try:
+            data = self._image_file(args)
+            # (Checked now, so that a script is told of a file that is no image.)
+            self._image_item(data)
+        except images.InvalidImage as e:
+            raise _NestedError(self.meta["tools_runtime"]["view_image"]["invalid"]) from e
+        except _ToolFailed as e:
+            raise _NestedError(str(e)) from e
+        how = self.profile["images"]
+        return {"image_url": images.data_url("application/octet-stream", data),
+                **({"detail": how["detail"]} if how["detail"] != "original" else {})}
+
     # Returns: (applied, output or error text) of ``patch`` applied in ``cwd`` by the pinned
     #   binary.
     def _apply_patch(self, patch: str, cwd: str) -> tuple[bool, str]:
@@ -1149,6 +1230,30 @@ class ResponsesExecutor(Executor):
 
 class _ToolFailed(Exception):
     """A tool call failed with the text the model is shown."""
+
+
+# Returns: ``e`` as Rust's std::io::Error words it: "No such file or directory (os error 2)".
+def _os_error(e: Exception) -> str:
+    code = getattr(e, "winerror", None) or getattr(e, "errno", None)
+    if not code:
+        return str(e)
+    if sys.platform == "win32":
+        import ctypes
+
+        return f"{ctypes.FormatError(code)} (os error {code})"
+    return f"{os.strerror(code)} (os error {code})"
+
+
+# Returns: The tokens history item ``item`` is taken to hold: its JSON's, an image in a tool's
+#   output for what it takes of the window (images.tokens), not for its data.
+def _item_tokens(item: dict, original: bool) -> int:
+    output = item.get("output")
+    if not isinstance(output, list):
+        return approx_tokens(json.dumps(item, separators=(",", ":")))
+    shown = [p["image_url"] for p in output if p.get("type") == "input_image"]
+    rest = {**item, "output": [p for p in output if p.get("type") != "input_image"]}
+    return approx_tokens(json.dumps(rest, separators=(",", ":"))) + sum(
+        images.tokens(url, original) for url in shown)
 
 
 # Returns: The rule of a spec's error rules ``errs`` (metadata.haskap.retry.errors) Reply ``r``

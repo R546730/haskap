@@ -389,6 +389,7 @@ REVIEWED = {
     # fidelity checks' scratch runs against the scripted stand-ins.
     ("harness/extract/executor.py", "run"),
     ("harness/extract/code_mode.py", "__init__"),
+    ("harness/extract/images.py", "prepare"),
     ("harness/extract/responses_agent.py", "start"),
     ("harness/extract/responses_agent.py", "run_hooks"),
     ("harness/extract/responses_agent.py", "_apply_patch"),

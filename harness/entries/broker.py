@@ -1093,6 +1093,12 @@ class Broker:
                     *self.writable]
         if entry.source_dir is not None:
             readable.append(entry.source_dir.resolve())
+        if not remote and (entry.adapter_dir / "extraction").is_dir():
+            # What its extracted agent readies images with (harness.host.extracted): Haskap's own
+            # Pillow and interpreter, read-only.
+            from harness.extract import images
+
+            readable += images.program(Path())[1]
         if req.get("pack"):
             # A skill pack run on this entry as its host: the pack's skill folders (and on
             # Claude Code its own plugin agents and hooks), read-only (harness.entries.packs),

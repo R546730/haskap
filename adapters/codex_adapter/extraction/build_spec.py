@@ -145,7 +145,8 @@ def _context(rec: dict, instructions: str, tool_ids: dict) -> list:
 # --- tools ---------------------------------------------------------------------------------------
 
 _IMPL = {"exec_command": "unified_exec", "write_stdin": "write_stdin",
-         "apply_patch": "apply_patch", "exec": "code_mode_exec", "wait": "code_mode_wait",
+         "apply_patch": "apply_patch", "view_image": "view_image",
+         "exec": "code_mode_exec", "wait": "code_mode_wait",
          "request_user_input_async": "user_input_async",
          "send_message_to_user_async": "send_message_async"}
 
@@ -172,6 +173,13 @@ _FIELDS = {
         "chars": {"type": "string", "default": ""},
         "yield_time_ms": {"type": "u64", "default": 250},
         "max_output_tokens": {"type": "usize", "optional": True, "default": None},
+    },
+    # view_image.rs ViewImageArgs + ToolEnvironmentArgs (a detail is still read where the tool's
+    # schema no longer names one).
+    "view_image": {
+        "path": {"type": "string", "required": True},
+        "detail": {"type": "string", "optional": True, "default": None},
+        "environment_id": {"type": "string", "optional": True, "default": None},
     },
     # codex-rs/core/src/tools/code_mode/wait_handler.rs ExecWaitArgs.
     "wait": {
@@ -246,6 +254,12 @@ def _tool_component(tid: str, schema: dict, src: Path, windows: bool) -> dict:
                      "PATCH, in cwd): verified, then applied")
         h["source"] = _require(src, "core/src/tools/handlers/apply_patch.rs",
                                "apply_patch verification failed: {parse_error}")
+    elif name == "view_image":
+        h["runs"] = ("the file read as it is and checked to be a whole PNG, JPEG, WebP or GIF; "
+                     "within the model's budget it is shown byte for byte (a GIF as a PNG), "
+                     "else scaled down to it (tools_runtime.view_image)")
+        h["source"] = _require(src, "core/src/tools/handlers/view_image.rs",
+                               "Return the original so history can resize it")
     elif name in ("exec", "wait"):
         h["runs"] = ("the pinned code-mode runtime (V8, codex-code-mode-host): its nested "
                      "tools are this agent's own tools, each through the same hooks")
@@ -296,6 +310,59 @@ def _windows_rules(src: Path) -> dict:
 
 # Returns: The agent's document, with its differences on Windows.
 # Errors: SpecBuildError when the source and either wire disagree.
+# Returns: How a model of catalogue settings ``info`` ({} for one the catalogue does not know) is
+#   given images: the detail they are readied at (the feature unified_image_budget, on by default:
+#   "original" for a model that can be asked for it or is sent Responses Lite requests, else
+#   "high": core/src/image_preparation.rs), and whether the request says so (a Responses Lite one,
+#   ``lite``, does not).
+def _images(info: dict, lite: bool) -> dict:
+    whole = bool(info.get("supports_image_detail_original") or info.get("use_responses_lite"))
+    return {"detail": "original" if whole else "high", "send_detail": not lite}
+
+
+# Returns: The rules view_image and the images a script shows go by, each checked to be in the
+#   source.
+def _image_rules(src: Path) -> dict:
+    limits = {}
+    text = (src / "utils/image/src/lib.rs").read_text(encoding="utf-8")
+    for detail in ("high", "original"):
+        m = re.search(detail.upper() + r"_DETAIL: Self = Self::ResizeWithLimits\("
+                      r"PromptImageResizeLimits \{\s*max_dimension: ([0-9_]+),"
+                      r"\s*max_patches: ([0-9_]+),", text)
+        if not m:
+            raise SpecBuildError(f"utils/image/src/lib.rs no longer gives {detail} its limits")
+        limits[detail] = [int(g.replace("_", "")) for g in m.groups()]
+    features = (src / "features/src/lib.rs").read_text(encoding="utf-8")
+    for key, on in (("unified_image_budget", "true"), ("safe_image_decoder", "false"),
+                    ("image_resize_notice", "false")):
+        if not re.search(rf'key: "{key}",\s*stage: [^,]+,\s*default_enabled: {on},', features):
+            raise SpecBuildError(f"features/src/lib.rs: {key} is no longer {on} by default")
+    handler = "core/src/tools/handlers/view_image.rs"
+    bad_detail = ("view_image.detail only supports `high` or `original`; omit `detail` for default "
+                  "high resized behavior, got `{detail}`")
+    invalid = "unable to process image: invalid or unsupported image data"
+    omitted = "image content omitted because it could not be processed"
+    return {
+        # [the longest side in pixels, the most 32-pixel patches], by detail.
+        "limits": limits,
+        "details": ["high", "original"], "environments": ["local"],
+        "bad_detail": bad_detail, "invalid": invalid,
+        "not_found": "unable to locate image at `{path}`: {error}",
+        "not_a_file": "image path `{path}` is not a file",
+        "unreadable": "unable to read image at `{path}`: {error}",
+        "unknown_environment": "unknown turn environment id `{environment_id}`",
+        "script_image_omitted": omitted,
+        "sources": [
+            _require(src, handler, bad_detail, invalid,
+                     "unable to locate image at `{model_visible_path}`: {error}",
+                     "image path `{model_visible_path}` is not a file",
+                     "unable to read image at `{model_visible_path}`: {error}"),
+            _require(src, "core/src/image_preparation.rs", omitted),
+            _require(src, "utils/image/src/lib.rs", "JpegEncoder::new_with_quality(&mut buffer, 85)",
+                     "WebPEncoder::new_lossless", "FilterType::Triangle")],
+    }
+
+
 def build(entry) -> dict:
     doc = _document(entry, WIRE, windows=False)
     doc["metadata"]["haskap"]["windows"] = spec.differences(
@@ -378,6 +445,7 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
             "prefix_items": prefix,
             "tools": offered, "tools_placement": "additional_tools" if lite else "tools",
             "context": cid, "request": request, "headers": rec["headers"],
+            "images": _images(catalogue[slug].settings if slug in catalogue else {}, lite),
             "context_window": info.context_window if info else 272000,
             "auto_compact_token_limit": (info.context_window if info else 272000) * 9 // 10,
             "truncation_tokens": (info.truncation_tokens if info else 10000),
@@ -554,6 +622,9 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
                                 "set_by": "the pinned binary (toolchains.codex())"},
         "code_mode_host_program": {"type": "string", "default": "",
                                    "set_by": "the pinned codex-code-mode-host"},
+        "image_program": {"type": "array", "default": [],
+                          "set_by": "the host: harness/extract/images.py on an interpreter with "
+                                    "Pillow, for one whose own has none"},
         "command_env": {"type": "object", "default": {},
                         "set_by": "the jail's environment the commands inherit (the "
                                   "executor applies tools_runtime.unified_exec.env_policy)"},
@@ -681,7 +752,9 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
                  "calls' order",
         "sources": [where["registry"], where["hooks"], where["args"]],
     }
+    image_rules = _image_rules(src)
     tools_runtime = {
+        "view_image": image_rules,
         "unified_exec": {
             "env": exec_env, "env_policy": env_policy,
             "login_by_default": not windows,
@@ -723,6 +796,9 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
             "output": "[status, 'Wall time <s, one decimal> seconds', 'Output:'] as the first "
                       "text, then the script's content, then 'Script error:\n<error>' when it "
                       "failed; one text alone is sent as a string",
+            "images": "each image(...) is a content item of the output, readied as view_image's is; "
+                      "with one among them, texts are cut one by one and images kept",
+            "image_omitted": image_rules["script_image_omitted"],
             "notify": "each notify(text) is one more output of the call: {type: "
                       "custom_tool_call_output, call_id, name: exec, output: text}",
             "empty_source": ("exec expects raw JavaScript source text (non-empty). Provide JS "
@@ -737,6 +813,7 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
                                "`max_output_tokens`; got `{key}`"},
             "nested_results": {"exec_command": "{chunk_id, wall_time_seconds, exit_code?, "
                                                "session_id?, original_token_count, output}",
+                               "view_image": "{image_url (the file as it is), detail?}",
                                "apply_patch": "{}", "clock__curr_time": "{current_time}"},
             "sources": [where["code_mode"], where["code_mode_desc"]],
         },
@@ -943,7 +1020,7 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
         {"id": "tool.dispatch", "nodes": ["tools"], "source": where["registry"],
          "observe": {"wire": "the call's output"},
          "arms": [_arm("unified_exec"), _arm("write_stdin"), _arm("apply_patch"),
-                  _arm("code_mode_exec"), _arm("code_mode_wait"),
+                  _arm("view_image"), _arm("code_mode_exec"), _arm("code_mode_wait"),
                   _arm("user_input_async", "user_input_async" in offered_impls,
                        no_model.format("request_user_input_async")),
                   _arm("send_message_async", "send_message_async" in offered_impls,
@@ -986,6 +1063,12 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
             "haskap"].get("source", ""),
          "observe": {"wire": "apply_patch verification failed"},
          "arms": [_arm("applied"), _arm("verification_failed")]},
+        {"id": "view_image.result", "nodes": ["tools"],
+         "source": image_rules["sources"][0],
+         "observe": {"wire": "the output: an image, or one of the texts for none"},
+         "arms": [_arm("shown"), _arm("invalid"), _arm("not_found"), _arm("not_a_file"),
+                  _arm("bad_detail"), _arm("unknown_environment"),
+                  _arm("unreadable", False, "a file its user cannot read is not in the jail")]},
         {"id": "context.check", "nodes": ["token_status"], "source": where["context_window"],
          "observe": {"wire": "the next request is the compaction request"},
          "arms": [_arm("below_limit"), _arm("compact")]},
@@ -1024,7 +1107,7 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
                    "fallback_captured_as": FALLBACK_SLUG},
         "profiles": profiles, "contexts": contexts, "retry": retry, "dispatch": dispatch,
         "tools_runtime": tools_runtime, "compaction": compaction,
-        "code_mode_nested_fields": {k: _FIELDS[k] for k in ("exec_command", "write_stdin")},
+        "code_mode_nested_fields": {k: _FIELDS[k] for k in ("exec_command", "write_stdin", "view_image")},
         "history_items": history_items, "branch_points": bps, "sub_agents": [],
         "template_variables": {
             "context items ($render)": ["task", "cwd", "codex_home", "shell", "current_date",
