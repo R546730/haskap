@@ -48,7 +48,9 @@ def test_a_guest_has_no_stage_tools_and_asks_haskap_to_show(tmp_path, acting_on)
     critic = made[1]
     # Only its own tools: reading the catalog and its verdict. Nothing of the
     # stage or the call.
-    assert set(critic.listed) == {"list_entries", "read_entry", "give_verdict", "ask_you"}
+    assert set(critic.listed) == {"list_entries", "read_entry", "give_verdict", "ask_you",
+        # (Its own search, reports and helpers: harness.haskap_agents.helpers.)
+        "web_search", "read_page", "research_report", "ask_helpers"}
     assert "You only speak" in critic.texts[0] and "Haskap, can you bring up" in critic.texts[0]
     # It asked out loud; Haskap, as host, showed it.
     st = c.view()["call"]["stage"]
