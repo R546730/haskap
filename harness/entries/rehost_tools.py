@@ -121,10 +121,22 @@ class Tools:
                 if not isinstance(msg, dict) or "id" not in msg or "method" not in msg:
                     continue
                 if msg["method"] == "tools/call":
-                    threading.Thread(target=lambda m=msg: send(self._handle(m)),
+                    # (Its turn is taken here, as calls arrive: the threads start in any order.)
+                    turn = self.turn_of(str((msg.get("params") or {}).get("name") or ""))
+                    threading.Thread(target=self._in_turn, args=(turn, send, msg),
                                      daemon=True).start()
                 else:
                     send(self._handle(msg))
+
+    # Returns: What holds a call of tool ``name`` until its turn (a context manager), taken as the call
+    #   arrives; none here: an entry's calls wait side by side for its own client.
+    def turn_of(self, name: str):
+        return contextlib.nullcontext()
+
+    def _in_turn(self, turn, send, msg: dict) -> None:
+        with turn:
+            answer = self._handle(msg)
+        send(answer)
 
     def _handle(self, msg: dict) -> dict:
         method, params, rid = msg["method"], msg.get("params") or {}, msg["id"]

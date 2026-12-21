@@ -25,8 +25,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import queue
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -47,6 +49,17 @@ class Spec:
     handler: Callable[[dict], tuple[str, bool]]
 
 
+# The tools that only read: the model's client may run several of them at the same time when the model
+# calls them together (they are listed with MCP's readOnlyHint, by which Claude Code decides). Every
+# other one changes something, so they run one at a time, in the order they came, whatever the client
+# does (Server.turn_of).
+READS = frozenset((
+    "list_entries", "read_entry", "list_agents", "list_saved_agents", "search_tools", "list_machines",
+    "check_fit", "list_saved_workflows", "read_saved_workflow", "search_memory", "read_guide",
+    "read_document", "query_data", "inspect_archive", "workspace_list", "workspace_read",
+    "workspace_search", "web_search", "read_page"))
+
+
 # The MCP server of one session: ``specs`` by name, answered by their handlers. With a
 # ``recorder`` (harness.haskap_agents.activity.Recorder) each call is recorded on the conversation
 # while it runs: only recorded, never changed by it, and a record that fails never fails the call.
@@ -57,8 +70,35 @@ class Server(rehost_tools.Tools):
         self.specs = {s.name: s for s in specs}
         self.calls: list[dict] = []
         self.recorder = recorder
+        # (The last call that changes something, set once it has ended.)
+        self._acts, self._acted = threading.Lock(), threading.Event()
+        self._acted.set()
         super().__init__([Tool(s.name, s.description, s.schema) for s in specs],
                          queue.Queue(), parent)
+
+    # Returns: The tools as MCP lists them, those that only read said so (READS).
+    def listing(self) -> list[dict]:
+        return [{**t, "annotations": {"readOnlyHint": True}} if t["name"] in READS else t
+                for t in super().listing()]
+
+    # Returns: As rehost_tools.Tools: a tool that only reads waits for nothing; any other for the one
+    #   before it that changes something.
+    def turn_of(self, name: str):
+        if name in READS:
+            return contextlib.nullcontext()
+        mine = threading.Event()
+        with self._acts:
+            before, self._acted = self._acted, mine
+
+        @contextlib.contextmanager
+        def turn():
+            before.wait()
+            try:
+                yield
+            finally:
+                mine.set()
+
+        return turn()
 
     # Answers one call with its handler at once.
     # Returns: The MCP result (text content; isError for a refused or failed call).

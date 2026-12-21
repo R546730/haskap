@@ -61,9 +61,10 @@ def whole() -> str:
 
 # Returns: Guide ``topic`` when this session was not given it yet (and marks it given), else "".
 def _new(given: Given, topic: str) -> str:
-    if not topic or topic in given.topics:
-        return ""
-    given.topics.add(topic)
+    with given.mu:                     # (two tools called together: only one brings it)
+        if not topic or topic in given.topics:
+            return ""
+        given.topics.add(topic)
     return text(topic)
 
 

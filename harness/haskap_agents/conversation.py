@@ -270,6 +270,7 @@ class Given:
     notes: dict = field(default_factory=dict)
     ledger: str = ""
     turns: int = 0
+    mu: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     # A new session, or one whose client condensed its thread: nothing counts as given.
     def forget(self) -> None:
