@@ -49,13 +49,15 @@ def _shot(page, name: str) -> None:
 # Sets up the stand-ins (Haskap's sessions follow ``scripts``; one connection; the project).
 def _stand_in(world, tmp_path, monkeypatch, *scripts):  # noqa: F811
     from harness.entries import install
-    from harness.haskap_agents import hosting
+    from harness.haskap_agents import hosting, planner
     from harness.subscription import broker
     from harness.ui import host_runs
     from tests.haskap_agents.test_haskap_agents import opener
 
     op, made = opener(*scripts)
     monkeypatch.setattr(broker, "session", op)
+    # SURVEY asks a spending limit, asked only with a pay-per-use key connected.
+    monkeypatch.setattr(planner, "_key_billed", lambda: True)
     world["state"].host_runs_root = tmp_path / "host-runs"
     monkeypatch.setattr(install, "installed", lambda entry: tmp_path)
     monkeypatch.setattr(host_runs, "connections_for", lambda m: [

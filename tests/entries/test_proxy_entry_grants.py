@@ -269,7 +269,7 @@ def test_proxy_socket_half_closed_client_still_gets_the_reply(tmp_path):
     srv = _upstream(answers)
     relay = proxy_socket.Relay(tmp_path / "p.sock", srv.getsockname()[1]).start()
     try:
-        c = winsock_unix.connect(str(relay.path), timeout=10)
+        c = winsock_unix.unix_connect(str(relay.path), timeout=10)
         c.sendall(b"ping")
         c.shutdown(socket.SHUT_WR)
         data = b""
@@ -295,7 +295,7 @@ def test_proxy_socket_finished_connections_hold_no_fds(tmp_path):
     try:
         before = fds()
         for _ in range(20):
-            c = winsock_unix.connect(str(relay.path), timeout=10)
+            c = winsock_unix.unix_connect(str(relay.path), timeout=10)
             c.sendall(b"x")
             c.shutdown(socket.SHUT_WR)
             while c.recv(4096):
@@ -316,7 +316,7 @@ def test_proxy_socket_close_cuts_an_idle_connection(tmp_path):
     answers: list[bytes] = []
     srv = _upstream(answers)
     relay = proxy_socket.Relay(tmp_path / "p.sock", srv.getsockname()[1]).start()
-    c = winsock_unix.connect(str(relay.path), timeout=10)
+    c = winsock_unix.unix_connect(str(relay.path), timeout=10)
     relay.close()
     try:
         assert c.recv(4096) == b""

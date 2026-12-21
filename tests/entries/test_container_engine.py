@@ -226,7 +226,7 @@ def test_a_container_is_a_haskap_sandbox_through_the_docker_socket(tmp_path, mon
 # Sends raw bytes to the engine and returns the response status line, reading
 # only until the head ends (a refusal must not wait for a body never sent).
 def _raw_status(path: Path, raw: bytes, *, half_close: bool = False) -> bytes:
-    s = winsock_unix.connect(str(path), timeout=10)
+    s = winsock_unix.unix_connect(str(path), timeout=10)
     with s:
         s.sendall(raw)
         if half_close:

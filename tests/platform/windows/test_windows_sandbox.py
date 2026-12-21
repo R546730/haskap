@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import importlib
 import os
@@ -259,6 +260,9 @@ def test_ledger_undo_restores_what_a_protecting_grant_replaced(tmp_path, monkeyp
     undone = []
     monkeypatch.setattr(ws.Grant, "revoke", lambda self: undone.append(self))
     monkeypatch.setattr(ws.Container, "delete", lambda self: None)
+    if sys.platform != "win32":
+        # (What keeps two jails' changes apart is a Windows mutex.)
+        monkeypatch.setattr(ws, "one_change", contextlib.nullcontext)
     assert windows_launch.undo_ledger(tmp_path / "ledger.json")
     assert [(g.path, g.access, g.before) for g in undone] == [
         (r"C:\work\hooks", "seal", "D:AI(A;OICIID;FA;;;SY)"), (r"C:\work", "write", "")]

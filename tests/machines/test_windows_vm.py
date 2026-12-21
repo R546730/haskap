@@ -365,6 +365,10 @@ def test_the_boot_unit_reads_the_setting_qemu_gives(tmp_path, given, want):
 def test_the_qemu_guests_first_boot_gives_one_user_its_key_alone(monkeypatch):
     k = {"login_pub": "ssh-ed25519 AAAAlogin haskap", "host": "-----PRIVATE-----\n",
          "host_pub": "ssh-ed25519 AAAAhost haskap"}
+    from harness.runtime import toolchains
+
+    # The pins are Windows': the only system that runs this VM in QEMU.
+    monkeypatch.setattr(toolchains, "platform_tag", lambda: "win32-x64")
     user, meta = windows_vm.cloud_init(k)
     doc = yaml.safe_load(user)
     (u,) = doc["users"]
@@ -532,7 +536,9 @@ def test_the_guests_environment_is_the_pinned_wheels_its_linux_side_imports():
     tops = {t for t in eval(out) if t not in sys.stdlib_module_names}
     wheel_modules = {"annotated_types", "pydantic", "pydantic_core", "yaml", "typing_extensions",
                      "typing_inspection", "zstandard", "harness", "adapters", "cython_runtime"}
-    assert {t for t in tops if not t.startswith("_cython")} <= wheel_modules, tops
+    # (_sysconfigdata_*: Python's own record of how it was built, named for the computer.)
+    assert {t for t in tops
+            if not t.startswith(("_cython", "_sysconfigdata"))} <= wheel_modules, tops
     with pytest.raises(MachineError):
         windows_vm.guest_requirements("pydantic==2.0 \\\n    --hash=sha256:00\n")
 

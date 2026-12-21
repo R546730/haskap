@@ -25,6 +25,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import json
+import ntpath
 import os
 import secrets
 import shutil
@@ -1123,7 +1124,7 @@ def command_line(argv: list[str]) -> str:
 # Returns: Whether ``argv`` is cmd.exe running one command line, as
 #   harness.runtime.untrusted.shell_argv writes it: [cmd.exe, "/d", "/s", "/c", command].
 def is_shell(argv: list[str]) -> bool:
-    return (len(argv) == 5 and os.path.basename(str(argv[0])).lower() == "cmd.exe"
+    return (len(argv) == 5 and ntpath.basename(str(argv[0])).lower() == "cmd.exe"
             and [str(a).lower() for a in argv[1:4]] == ["/d", "/s", "/c"])
 
 

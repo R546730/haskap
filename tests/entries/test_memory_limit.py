@@ -100,6 +100,8 @@ def test_the_managers_variables_reach_systemd_run_alone_not_the_entry(monkeypatc
     class Layout:
         env_fd: int = -1
         env_python: str = ""
+        env_helper: str | None = None
+        root: str | None = None
 
     got = SimpleNamespace(layout=Layout(), cmd=lambda: ["/bin/true"], env={"A": "1"},
                           tokens={"T": "hx-t"}, memory_mb=64, tasks_max=0,

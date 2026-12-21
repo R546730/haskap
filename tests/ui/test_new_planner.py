@@ -19,6 +19,7 @@ import pytest
 
 from harness.haskap_agents import conversation, hosting
 from tests.haskap_agents.test_haskap_agents import CLAUDE, SURVEY, TASK, opener
+from tests.support.entries_installed import say_installed
 from tests.support.sources import needs_sources
 from tests.ui import test_catalog_and_results as served
 from tests.ui.test_catalog_and_results import call, raw
@@ -49,6 +50,8 @@ def scripted(monkeypatch):
 
     # SURVEY asks a spending limit, asked only with a pay-per-use key connected.
     monkeypatch.setattr(planner, "_key_billed", lambda: True)
+    # TASK's plan names entries, each taken as installed on this computer.
+    say_installed(monkeypatch)
 
     def use(*scripts):
         op, made = opener(*scripts)

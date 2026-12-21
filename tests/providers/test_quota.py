@@ -32,9 +32,13 @@ import pytest
 
 from harness.providers import accounts, availability, connections, quota, usage_command
 from harness.runtime import provider_keys
+from harness.subscription import claude_code
 from tests.support import zai_quota_standin as zs
 
 ROOT = Path(__file__).resolve().parents[2]
+# Whether the pinned Claude Code is installed here: another process of Haskap's finds it itself.
+INSTALLED = claude_code.installed() is not None
+NEEDS_CLAUDE_CODE = pytest.mark.skipif(not INSTALLED, reason="Claude Code is not installed here")
 
 
 # Provides the Z.ai quota stand-in as HASKAP_ZAI_QUOTA_ORIGIN, with the working
@@ -46,6 +50,11 @@ def zai(monkeypatch, tmp_path):
     monkeypatch.delenv("ZAI_CODING_API_KEY", raising=False)
     srv = zs.QuotaStandin()
     monkeypatch.setenv("HASKAP_ZAI_QUOTA_ORIGIN", srv.origin)
+    # The plan is used through Claude Code, which reading its quota never starts: where it is not
+    # installed, one is said to be, so the plan is ready.
+    if not INSTALLED:
+        monkeypatch.setattr(claude_code, "installed", lambda: {
+            "binary": tmp_path / "claude", "version": claude_code.pinned_version()})
     yield srv
     srv.close()
 
@@ -121,6 +130,7 @@ def test_no_plan_and_a_refused_key_are_said_and_keep_no_reading(zai):
 
 # Six concurrent refreshes and a refresh from another process read once; past
 # the interval a refresh reads again.
+@NEEDS_CLAUDE_CODE
 def test_refreshes_close_together_read_once_across_threads_and_processes(zai):
     _connect(zai)
     results: list[dict] = []
@@ -266,6 +276,7 @@ def test_an_unknown_tier_never_makes_a_tier_limited_model_available(monkeypatch)
 # without the key and reads only the quota path; without --route the
 # unconnected subscriptions are skipped with nothing sent, and the GLM read is
 # deduplicated.
+@NEEDS_CLAUDE_CODE
 def test_the_cli_prints_a_sanitized_summary_and_sends_no_model_request(zai):
     _connect(zai)
     env = {**os.environ, "HASKAP_LOCAL_ONLY": "1", "OPENHANDS_SUPPRESS_BANNER": "1"}

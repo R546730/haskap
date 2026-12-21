@@ -392,9 +392,9 @@ def test_its_windows_path_finds_unpaper_jbig2_and_pngquant(tmp_path, monkeypatch
                           scratch=tmp_path / "scratch", workspace=tmp_path, entry=_entry())
     plan = r.RUNNER.prepare(ctx)
     tools = inst / "tools"
-    assert plan.env["PATH"].split(os.pathsep) == [
+    assert plan.env["PATH"] == os.pathsep.join([
         str(r.tessdata(inst).parent), str(tools / "gs" / "bin"), str(tools / "msys2"),
-        os.path.join("C:\\Windows", "System32")]
+        os.path.join("C:\\Windows", "System32")])
     assert "LD_LIBRARY_PATH" not in plan.env
     assert inst in plan.ro and not any(inst.is_relative_to(w) for w in plan.rw)
     i = plan.argv.index("--clean")

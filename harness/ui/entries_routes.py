@@ -404,7 +404,8 @@ def card(e) -> dict:
 
 # Each platform in the person's words.
 PLATFORM_WORDS = {"linux-x64": "Linux (x86-64)", "linux-arm64": "Linux (ARM64)",
-                  "darwin-x64": "Mac (Intel)", "darwin-arm64": "Mac (Apple silicon)"}
+                  "darwin-x64": "Mac (Intel)", "darwin-arm64": "Mac (Apple silicon)",
+                  "windows-x64": "Windows (x86-64)", "windows-arm64": "Windows (ARM64)"}
 
 
 # The sandbox needs an entry's Install is turned off for when this computer cannot give them,

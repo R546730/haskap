@@ -23,9 +23,10 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 
 import pytest
@@ -328,7 +329,7 @@ def test_the_plans_own_sign_in_is_never_sent_to_the_machine():
 def test_windows_ssh_is_its_own_openssh_with_the_same_pinned_checks(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv("SystemRoot", r"C:\Windows")
-    monkeypatch.setattr(tunnel, "known_hosts", lambda: Path(r"C:\Users\a b\kh"))
+    monkeypatch.setattr(tunnel, "known_hosts", lambda: PureWindowsPath(r"C:\Users\a b\kh"))
     opts = tunnel.options()
     assert opts[:2] == ["-F", "none"]
     joined = " ".join(opts)
@@ -353,7 +354,9 @@ def test_windows_ssh_gets_only_windows_folders_and_the_profile(monkeypatch):
     monkeypatch.setenv("HASKAP_SOMETHING", "x")
     env = tunnel.subprocess_env()
     assert env["USERPROFILE"] == r"C:\Users\ray"
-    assert env["PATH"].split(";" if ";" in env["PATH"] else ":")[1].endswith("OpenSSH")
+    assert env["PATH"] == os.pathsep.join([
+        str(Path(r"C:\Windows") / "System32"),
+        str(Path(r"C:\Windows") / "System32" / "OpenSSH"), r"C:\Windows"])
     assert "OPENAI_API_KEY" not in env and "HASKAP_SOMETHING" not in env
     assert set(env) <= {"SystemRoot", "windir", "PATH", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
                         "LOCALAPPDATA", "APPDATA", "TEMP", "TMP", "USERNAME", "SystemDrive",

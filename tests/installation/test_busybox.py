@@ -68,6 +68,8 @@ def test_busybox_counts_only_with_its_python3_and_a_checked_marker(windows):
 # installed.
 def test_busybox_installs_only_the_pinned_program(windows, monkeypatch):
     _decl, program = windows
+    # (The Windows launcher it installs beside BusyBox is another download, with its own pin.)
+    monkeypatch.setattr(toolchain_install, "install_windows_launcher", lambda: "")
     served = {"bytes": b"something else"}
     monkeypatch.setattr(toolchain_install.urllib.request, "urlopen",
                         lambda url, timeout=0: io.BytesIO(served["bytes"]))
