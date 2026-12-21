@@ -153,6 +153,6 @@ async function paidSearchRow(tab){
   setTimeout(() => document.addEventListener('change', onCap), 0);
   box.append(row, pick, say, no);
   if (d.notice) box.append(setRow(null, el('span', 'problem', d.notice)));
-  if (tab === 'paid-search') setTimeout(() => { if (box.isConnected) { box.scrollIntoView({block: 'center'}); (sw.hidden ? sel : sw).focus({preventScroll: true}); } }, 60);
+  if (tab === 'paid-search') setGoTo(box, () => (sw.hidden ? sel : sw));
   return box;
 }
