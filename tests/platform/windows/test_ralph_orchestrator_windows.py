@@ -32,7 +32,19 @@ from harness.entries import install, manifest, registry, source_build
 
 ROOT = Path(__file__).resolve().parents[3]
 ADAPTER = ROOT / "adapters" / "ralph_orchestrator_adapter"
-SOURCE = ROOT / "catalog_upstream" / "ralph-orchestrator"
+
+
+# Returns: Ralph's pinned upstream folder (under HASKAP_UPSTREAM_ROOT in a worktree).
+def _source() -> Path:
+    try:
+        e = registry.get("ralph-orchestrator")
+    except ValueError:
+        e = None
+    return (e.source_dir if e is not None and e.source_dir is not None
+            else ROOT / "catalog_upstream" / "ralph-orchestrator")
+
+
+SOURCE = _source()
 COMMIT = "7d36cc76495e2145699d0191d35414f0e9d7a801"
 STAND_INS = ("windows/unix_rustc.rs", "windows/unix_std.rs", "windows/unix_nix.rs",
              "windows/unix_tokio.rs", "windows/remove_tree.rs", "windows/dlltool.rs")
@@ -164,11 +176,13 @@ def test_its_build_runs_the_lock_as_it_is_offline_on_one_job():
     # Once built, the toolchain, crates and source are removed (by remove_tree, which reaches
     # their files past Windows' path limit): only Ralph is kept.
     assert rustc[4][-2:] == ("-o", "{adapter}/windows/remove_tree.exe")
-    last = b.steps[-1][2]
-    assert ("'{adapter}/windows/remove_tree.exe' '{install}/rust' '{install}/ralph-vendor' \\\n"
-            "  '{install}/ralph-src'") in last
-    assert 'for d in rust ralph-vendor ralph-src; do test ! -e "$d"; done' in last
-    assert "rm -rf" not in last
+    copy, clean = b.steps[-2][2], b.steps[-1][2]
+    assert "cp '{adapter}/windows/remove_tree.exe' '{install}/remove_tree.exe'" in copy
+    assert b.steps[-1][:2] == ("cmd", "/c")
+    assert ("cd /d {install} && remove_tree.exe rust ralph-vendor ralph-src && "
+            "del remove_tree.exe") in clean
+    assert "for %d in (rust ralph-vendor ralph-src remove_tree.exe) do if exist %d exit /b 1" in clean
+    assert "rm -rf" not in copy and "rm -rf" not in clean
     assert b.makes == ("ralph.exe", "LICENSE")
 
 

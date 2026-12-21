@@ -218,25 +218,39 @@ def test_a_meter_that_cannot_be_reached_stops_nothing(tmp_path):
                            30) == (0, "")
 
 
-# Windows: a program a venv's launcher runs (as Bernstein's shim is run) finds the agents it
-# started, though the interpreter's own job, which the launcher makes, holds it alone.
+# Windows: a program a venv's launcher runs (as Bernstein's shim is run) finds and ends the
+# agents it started and their children, though the interpreter's own job, which the launcher
+# makes, holds it alone.
 @pytest.mark.skipif(not WINDOWS or sys.executable == getattr(sys, "_base_executable", ""),
                     reason="a venv's python.exe launcher on Windows")
 def test_on_a_venvs_launcher_it_finds_the_agents_it_started(tmp_path):
     import os
 
+    child_code = (f"import subprocess, time; "
+                  f"g = subprocess.Popen([{sys._base_executable!r}, '-c', 'import time; time.sleep(30)']); "
+                  "print(g.pid, flush=True); time.sleep(30)")
     code = (f"import subprocess, sys, time; sys.path.insert(0, {str(Path(limit_watch.__file__).parent)!r})\n"
             "import limit_watch\n"
-            f"p = subprocess.Popen([{sys._base_executable!r}, '-c', 'import time; time.sleep(30)'])\n"
-            "time.sleep(1)\n"
-            f"print(p.pid in limit_watch._job(), limit_watch.running({sys._base_executable!r}) == [p.pid])\n"
-            "p.kill()\n")
+            f"p = subprocess.Popen([{sys._base_executable!r}, '-c', {child_code!r}], stdout=subprocess.PIPE, text=True)\n"
+            "g_pid = int(p.stdout.readline())\n"
+            "time.sleep(0.5)\n"
+            "in_job = p.pid in limit_watch._job()\n"
+            f"found = {{p.pid, g_pid}} <= set(limit_watch.running({sys._base_executable!r}))\n"
+            "limit_watch.end(p.pid)\n"
+            "time.sleep(0.2)\n"
+            "print(in_job, found, limit_watch._runs(p.pid), limit_watch._runs(g_pid))\n")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
                          check=True, env={**os.environ, "PYTHONPATH": ""})
-    assert out.stdout.split() == ["False", "True"], (out.stdout, out.stderr)
+    assert out.stdout.split() == ["False", "True", "False", "False"], (out.stdout, out.stderr)
 
 
 # ------------------------------------------------------------------ jailed
+
+# Returns: The shell tool offered by this Claude Code request.
+def _shell(body: dict) -> str:
+    return "PowerShell" if any(t.get("name") == "PowerShell" for t in body.get("tools") or []
+                               if isinstance(t, dict)) else "Bash"
+
 
 # A Messages stand-in, streamed: an agent works in ``steps`` commands, one request each, then
 # says it is done; a review scores; a side request (no tools) gets a title. Each answer has an id
@@ -265,8 +279,7 @@ class Stand:
                     said = "A title"
                 # Its shell tool: Bash, or on Windows its PowerShell tool, each said in its own
                 # words (_said).
-                tools = [t.get("name") for t in body.get("tools") or [] if isinstance(t, dict)]
-                shell = "PowerShell" if "PowerShell" in tools else "Bash"
+                shell = _shell(body)
                 blocks, stop = (([{"type": "text", "text": said}], "end_turn")
                                 if isinstance(said, str) else
                                 ([{"type": "tool_use", "name": shell, "input": {
@@ -440,15 +453,22 @@ def test_ralphs_build_is_held_and_keeps_its_changes(tmp_path, monkeypatch):
 @jailed
 def test_ralphs_review_is_held_across_its_reviewers_and_keeps_their_reviews(tmp_path,
                                                                             monkeypatch):
-    from tests.entries.test_ralph_orchestrator_adapter import FILES, _write, hat_of
+    from tests.entries.test_ralph_orchestrator_adapter import (
+        FILES,
+        _pwsh_write,
+        _write,
+        hat_of,
+    )
 
     _needs("ralph-orchestrator", "claude-code")
 
+    # Give the reviewer commands for the shell Claude Code actually offers.
     def reply(body):
         n, hat = _done(body), hat_of(json.dumps(body))
         if hat == "correctness":
-            todo = [_write(".ralph/review/correctness.json", FILES["correctness"]),
-                    _write(".ralph/review/correctness.md", "# The first review\n"),
+            write = _pwsh_write if _shell(body) == "PowerShell" else _write
+            todo = [write(".ralph/review/correctness.json", FILES["correctness"]),
+                    write(".ralph/review/correctness.md", "# The first review\n"),
                     'ralph emit "review.correctness.done" "written"']
             return [todo[n]] if n < len(todo) else "Done."
         return [f"echo step {n}; sleep 0.4"]

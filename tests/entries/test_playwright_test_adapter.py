@@ -230,13 +230,16 @@ def jailed_run(tmp_path: Path):
     _write_app(ws, outputs, inst)
     relay = winsock_unix.unix_bind(str(ptmp / "relay.sock"))
     if WIN:
-        # As its host runs it on Windows: in PowerShell.
+        # Use the host's own launcher. The broker starts its system Python, and the
+        # launcher runs the tool's shell inside the jail, with output in HASKAP_STREAM.
+        from adapters.claude_code_adapter.runner import AGENT_START, streamed
+
         script = ("(Get-Command playwright).Source; " + _command(inst, outputs)
                   + "; 'exit=' + $LASTEXITCODE; try { Invoke-WebRequest -UseBasicParsing "
                   "-TimeoutSec 5 https://example.com | Out-Null } catch { 'no-network' }")
         system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
-        shell = [str(system / "WindowsPowerShell" / "v1.0" / "powershell.exe"), "-NoProfile",
-                 "-NonInteractive", "-Command"]
+        shell = streamed([str(system / "WindowsPowerShell" / "v1.0" / "powershell.exe"),
+                          "-NoProfile", "-NonInteractive", "-Command"])
     else:
         script = (f"command -v playwright && {_command(inst, outputs)}; echo exit=$?; "
                   "curl -sS -m 5 https://example.com >/dev/null 2>&1 || echo no-network")
@@ -251,11 +254,23 @@ def jailed_run(tmp_path: Path):
                             "HTTPS_PROXY": "http://127.0.0.1:18080",
                             "ALL_PROXY": "http://127.0.0.1:18080"},
                     "chdir": str(ws), "ro": [], "rw": [str(ws), str(outputs)]}}
-    cmd, env, tok = b.command(req)
+    if WIN:
+        from harness.runtime import execve_guard
+
+        # As in the host's run, record the process tree. The Windows launcher handles
+        # Playwright's taskkill of its web server there, since WMI is closed to the jail.
+        req["exec_record"] = str(run / execve_guard.RECORD_NAME)
+        req["plan"]["ro"] = [str(AGENT_START.parent)]
+        stream = outputs / "host.log"
+        req["plan"]["env"]["HASKAP_STREAM"] = str(stream)
     try:
+        cmd, env, tok = b.command(req)
         proc = subprocess.run(cmd, env={**subprocess_env(env, harness_tools=False), **tok},
                               capture_output=True, text=True, timeout=300, check=False)
+        if WIN and stream.exists():
+            proc.stdout = stream.read_text(encoding="utf-8", errors="replace")
     finally:
+        b.stop()
         relay.close()
     return proc, outputs
 

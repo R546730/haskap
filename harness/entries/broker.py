@@ -1050,8 +1050,12 @@ class Broker:
             self._commanded.append(got)
         cmd = got.cmd()
         if got.win is not None:
-            # (What its programs need there, as a launch over the socket is given it.)
-            self._windows_needs(got, req)
+            # A requested exec record needs the same process tracking as a launch over
+            # the socket. It also handles taskkill for tools stopping their own children.
+            if req.get("exec_record"):
+                self._exec_guard(got, req)
+            else:
+                self._windows_needs(got, req)
             got.win.plan["inherit_env"] = True
             got.win.plan["aliases"] = [list(a) for a in got.win.aliases]
             got.win.write_plan(None)

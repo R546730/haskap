@@ -1922,10 +1922,17 @@ install:
               set -e
               cp target/x86_64-pc-windows-gnu/release/ralph.exe '{install}/ralph.exe'
               cp LICENSE README.md '{install}/'
-              cd '{install}'
-              '{adapter}/windows/remove_tree.exe' '{install}/rust' '{install}/ralph-vendor' \
-                '{install}/ralph-src'
-              for d in rust ralph-vendor ralph-src; do test ! -e "$d"; done
+              cp '{adapter}/windows/remove_tree.exe' '{install}/remove_tree.exe'
+          # Run cleanup with cmd /c rather than sh -c: windows_launch.busybox_parent wraps
+          # sh -c in an outer busybox.exe that holds {source} open as its cwd, blocking deletion
+          # of ralph-src on Windows; cmd /c releases ralph-src via cd /d {install} first.
+          - - cmd
+            - /c
+            - >-
+              cd /d {install} &&
+              remove_tree.exe rust ralph-vendor ralph-src &&
+              del remove_tree.exe &&
+              for %d in (rust ralph-vendor ralph-src remove_tree.exe) do if exist %d exit /b 1
         makes: [ralph.exe, LICENSE]
 entry_points:
   - id: review

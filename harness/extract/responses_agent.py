@@ -361,8 +361,11 @@ UTF8_OUTPUT = "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } ca
 #   file name, else as named.
 def shell_program(name: str) -> str:
     if re.split(r"[\\/]", name)[-1].lower() in ("powershell", "pwsh"):
-        return (shutil.which("pwsh") or (PWSH if os.path.isfile(PWSH) else None)
-                or shutil.which("powershell") or POWERSHELL)
+        # ConPTY includes the program's spelling in the window title. Ask for .exe
+        # explicitly as Codex does, so PATH lookup does not append PATHEXT's .EXE.
+        suffix = ".exe" if sys.platform == "win32" else ""
+        return (shutil.which("pwsh" + suffix) or (PWSH if os.path.isfile(PWSH) else None)
+                or shutil.which("powershell" + suffix) or POWERSHELL)
     return shutil.which(os.path.basename(name)) or name
 
 
@@ -944,9 +947,16 @@ class ResponsesExecutor(Executor):
             cwd = os.path.join(cwd, args["workdir"])
         if not os.path.isdir(cwd):
             self._record([("exec.start", "failed")])
-            raise _ToolFailed(rt["spawn_failed"])
+            message = rt["spawn_failed"]
+            if "workdir_error" in rt:
+                import ctypes
+
+                code = rt["workdir_error"]
+                message = message.replace("{os_error}", f"{ctypes.FormatError(code)} (os error {code})")
+            raise _ToolFailed(message)
         login = args["login"] if args.get("login") is not None else rt["login_by_default"]
         if login and rt.get("login_refused"):
+            self._record([("exec.start", "failed")])
             raise _ToolFailed(rt["login_refused"])
         shell = shell_program(args["shell"]) if args.get("shell") else self.exec.shell
         argv = shell_argv(shell, args["cmd"], login)

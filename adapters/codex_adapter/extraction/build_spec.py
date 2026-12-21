@@ -275,7 +275,12 @@ def _windows_rules(src: Path) -> dict:
     refused = "login shell is disabled by config; omit `login` or set it to false."
     return {
         "login_refused": refused,
+        # CreateProcessW reports ERROR_DIRECTORY for a missing working directory. Its
+        # description comes from Windows at run time, in the system's language.
+        "workdir_error": 267,
         "windows_sources": [
+            _require(src, "core/src/unified_exec/errors.rs",
+                     "Failed to create unified exec process: {message}"),
             _require(src, "core/src/tools/handlers/unified_exec.rs", refused,
                      "None => allow_login_shell,"),
             _require(src, "core/src/unified_exec/mod.rs",
@@ -699,8 +704,9 @@ def _document(entry, wire: Path, *, windows: bool) -> dict:
             "unknown_environment": "unknown turn environment id `{environment_id}`",
             "shell_argument": "a shell the model names runs as found on PATH by its name",
             "spawn_failed": ('exec_command failed: CreateProcess { message: "Rejected(\\"Failed '
-                             'to create unified exec process: No such file or directory (os '
-                             'error 2)\\")" }'),
+                             'to create unified exec process: '
+                             + ('{os_error}' if windows else 'No such file or directory (os error 2)')
+                             + '\\")" }'),
             "sources": [where["exec_out"], where["exec_env"], where["yield"],
                         where["truncation"]],
             **(_windows_rules(src) if windows else {}),

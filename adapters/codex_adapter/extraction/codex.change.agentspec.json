@@ -3436,15 +3436,36 @@
             "haskap",
             "tools_runtime",
             "unified_exec",
+            "spawn_failed"
+          ],
+          "value": "exec_command failed: CreateProcess { message: \"Rejected(\\\"Failed to create unified exec process: {os_error}\\\")\" }"
+        },
+        {
+          "at": [
+            "metadata",
+            "haskap",
+            "tools_runtime",
+            "unified_exec",
             "windows_sources"
           ],
           "value": [
+            "codex-rs/core/src/unified_exec/errors.rs",
             "codex-rs/core/src/tools/handlers/unified_exec.rs",
             "codex-rs/core/src/unified_exec/mod.rs",
             "codex-rs/core/src/shell.rs",
             "codex-rs/shell-command/src/powershell.rs",
             "codex-rs/shell-command/src/shell_detect.rs"
           ]
+        },
+        {
+          "at": [
+            "metadata",
+            "haskap",
+            "tools_runtime",
+            "unified_exec",
+            "workdir_error"
+          ],
+          "value": 267
         }
       ]
     }

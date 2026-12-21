@@ -43,7 +43,19 @@ from harness.runtime import proxy, risk_checker
 
 ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = ROOT / "adapters" / "ralph_orchestrator_adapter"
-SOURCE = ROOT / "catalog_upstream" / "ralph-orchestrator"
+
+
+# Returns: Ralph's pinned upstream folder (under HASKAP_UPSTREAM_ROOT in a worktree).
+def _source() -> Path:
+    try:
+        e = registry.get("ralph-orchestrator")
+    except ValueError:
+        e = None
+    return (e.source_dir if e is not None and e.source_dir is not None
+            else ROOT / "catalog_upstream" / "ralph-orchestrator")
+
+
+SOURCE = _source()
 TASK = "Make div() return a whole number.\n"
 CALC = "def div(a, b):\n    return a / b\n"
 CHANGED = "def div(a, b):\n    return a // b\n"
