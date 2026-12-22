@@ -364,7 +364,7 @@ def test_on_a_mac_the_native_claude_codes_own_folder_may_be_read(world, tmp_path
     from harness.entries import registry
     from harness.subscription import native_claude
 
-    folder = tmp_path / "native-claude" / "2.1.316"
+    folder = tmp_path / "native-claude" / native_claude.SUPPORTED_VERSION
     folder.mkdir(parents=True)
     (folder / "claude").touch()
     monkeypatch.setattr(native_claude, "installed", lambda: {"binary": folder / "claude"})

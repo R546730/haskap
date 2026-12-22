@@ -156,7 +156,7 @@ def binary() -> Path:
     if native_codex.enabled():
         found = native_codex.installed()
         if found is None:
-            raise RuntimeUnavailable("The verified native Codex 0.160.1 runtime is not installed on this Mac.")
+            raise RuntimeUnavailable(f"The verified native Codex {native_codex.VERSION} runtime is not installed on this Mac.")
         return found["binary"]
     found = toolchains.codex()
     if found is None:

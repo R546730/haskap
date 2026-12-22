@@ -294,8 +294,9 @@ def test_on_a_mac_the_pinned_claude_codes_own_folder_is_bound_read_only(tmp_path
     # hides; its own version folder is bound read-only so the program can be started.
     from adapters.claude_code_adapter import runner
     from harness.subscription import claude_code as cc
+    from harness.subscription import native_claude
 
-    folder = tmp_path / "toolchains" / "native-claude" / "2.1.316"
+    folder = tmp_path / "toolchains" / "native-claude" / native_claude.SUPPORTED_VERSION
     folder.mkdir(parents=True)
     (folder / "claude").touch()
     monkeypatch.setattr(cc, "installed", lambda: {"binary": folder / "claude", "home": tmp_path,

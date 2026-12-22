@@ -139,6 +139,41 @@ jobs:
         run: |
           python3 -m unittest discover -s tests/platform/macos -v
           python3 -m pytest -q tests/platform/shared
+      # The Mac app's own Codex (Apple silicon only) and Claude Code, installed by its in-app
+      # installers (harness.subscription.native_codex / native_claude: the publisher's bytes, sha512
+      # and sha256 checked) into a toolchains folder of their own, then run for real: Codex's
+      # app-server under its Seatbelt policy offering Haskap's MCP tools alone, and its text-only chat
+      # offering the model no tool, both against loopback stand-ins (no account, no model request);
+      # Claude Code reporting the pinned version. So a new pin of either is tried on a real Mac before
+      # it ships. (Up to three tries: the downloads fail now and then.)
+      - name: The Mac app's own Codex and Claude Code, installed and run
+        env:
+          HASKAP_TOOLCHAINS: ${{ runner.temp }}/haskap-native
+        # (bash with pipefail: a test that fails fails the step through tee.)
+        shell: bash
+        run: |
+          for try in 1 2 3; do
+            python3 -c "from harness.subscription import native_claude as a; print(a.install())" && break
+            [ "$try" = 3 ] && exit 1
+            echo "Claude Code install failed (try $try of 3)"; sleep 20
+          done
+          claude="$(python3 -c 'from harness.subscription import native_claude as a; print(a.find(fresh=True)["binary"])')"
+          want="$(python3 -c 'from harness.subscription import native_claude as a; print(a.SUPPORTED_VERSION)')"
+          "$claude" --version | tee /dev/stderr | grep -F "$want"
+          [ "$(uname -m)" = arm64 ] || exit 0
+          for try in 1 2 3; do
+            python3 -c "from harness.subscription import native_codex as c; print(c.install())" && break
+            [ "$try" = 3 ] && exit 1
+            echo "Codex install failed (try $try of 3)"; sleep 20
+          done
+          export HASKAP_TEST_CODEX_CLI="$(python3 -c 'from harness.subscription import native_codex as c; print(c.find()["binary"])')"
+          "$HASKAP_TEST_CODEX_CLI" --version
+          HASKAP_NATIVE_CODEX_OFFLINE_TEST=1 python3 -m unittest discover -s tests/platform/macos \
+            -p test_codex_workflows.py -k NativeCodexOfflineTests -v 2>&1 | tee codex-offline.log
+          python3 -m unittest discover -s tests/platform/macos -p test_chat_codex.py \
+            -k PinnedCodexOffersNoTools -v 2>&1 | tee codex-chat.log
+          # Each ran, none was skipped: a test that skips here would hide a pin never tried.
+          ! grep -E "skipped|FAILED" codex-offline.log codex-chat.log
       # When a step fails: what the Seatbelt sandbox denied in the last half hour, so a grant a
       # policy lacks (on one architecture only, say) shows by name.
       - name: Sandbox denials (on failure)
