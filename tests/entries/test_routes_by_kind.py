@@ -59,6 +59,8 @@ ROUTES = {
     "chatgpt-plan": ("chatgpt_sub", "chatgpt", "chatgpt/gpt-6-luna"),
     # A GitHub Copilot plan: every entry re-hosted through the pinned GitHub Copilot CLI.
     "copilot-plan": ("copilot_sub", "copilot", "copilot/gpt-5.5"),
+    # Antigravity: every entry re-hosted through the pinned Antigravity CLI.
+    "antigravity-plan": ("antigravity_sub", "antigravity", "antigravity/gemini-3.8-flash-low"),
 }
 # One entry of each kind, on each route (Codex for the OpenAI key, where it is the agent that
 # key's provider speaks; Claude Code there too, translated, below).
@@ -140,7 +142,8 @@ def stand_in(monkeypatch):
 
     # Each connection is on and allowed; a plan's is a subscription.
     def decide(route, **_kw):
-        sub = route in ("kimi-code", "glm-coding", "claude-code", "chatgpt", "copilot")
+        sub = route in ("kimi-code", "glm-coding", "claude-code", "chatgpt", "copilot",
+                        "antigravity")
         return SimpleNamespace(ok=True, billing="subscription" if sub else "api", state="on",
                                reason="", code="")
 

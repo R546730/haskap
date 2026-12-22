@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import threading
 import time
 from pathlib import Path
@@ -101,6 +102,11 @@ def refresh(*, connect: bool = False) -> dict:
            "connected_at": (prior or {}).get("connected_at") or now, "read_at": now}
     with _lock:
         _save_account(rec)
+    # (The models just read, kept as the connection's list: harness.providers.client_models.)
+    with contextlib.suppress(Exception):
+        from harness.providers import client_models
+
+        client_models.note(ROUTE, client_models.antigravity_rows(rows))
     return public()
 
 

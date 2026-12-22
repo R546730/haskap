@@ -269,11 +269,16 @@ def _copilot_ask() -> tuple[list[dict], dict]:
 # Returns: The Antigravity CLI's models (harness.subscription.antigravity_cli.model_rows) as listing
 #   rows, references ``antigravity/<id>``: each id names a model at one thinking level, as the CLI
 #   lists it ("gemini-3.8-flash-low"), so each is offered as listed. The CLI says no window or output
-#   limit.
+#   limit. What every model it runs can take is the CLI's own, the same for each: tool calls (it calls
+#   a session's MCP tools: antigravity_runtime, tests/subscriptions/test_antigravity_runtime.py) and
+#   pictures (its ACP ``initialize`` answers ``promptCapabilities.image: true``; pinned 1.6.1).
+CLIENT_CAPS = ("tool_calls", "vision")
+
+
 def antigravity_rows(rows: list[dict]) -> list[dict]:
     return [{"id": str(r["id"]), "model": f"antigravity/{r['id']}",
              "name": str(r.get("name") or r["id"]), "description": "", "default": False,
-             "efforts": [], "default_effort": ""}
+             "efforts": [], "default_effort": "", "client_caps": list(CLIENT_CAPS)}
             for r in rows or [] if isinstance(r, dict) and r.get("id")]
 
 

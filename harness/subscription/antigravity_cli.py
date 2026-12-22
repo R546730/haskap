@@ -51,10 +51,14 @@ TIMEOUT_S = 30.0
 DOCS_URL = "https://antigravity.google/docs/cli/acp"
 TERMS_URL = "https://antigravity.google/terms"
 # The hosts the CLI's way out reaches (``way``), on 443: Google's Code Assist service, which serves a
-# Google sign-in's models, Google's sign-in token service and account, and the Gemini API.
+# Google sign-in's models (cloudcode-pa, daily-cloudcode-pa, aicode, and businessaicode for a Google
+# Workspace account: the production endpoints the pinned 1.6.1 names), Google's sign-in token service
+# and account, and the Gemini API. Not antigravity.google.com (its remote agents and remote control,
+# which Haskap does not use) and not play.googleapis.com (its telemetry: refused by the gate, seen
+# on the pinned 1.6.1 against Google itself, 2026-12-21).
 HOSTS = ("cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com",
-         "aicode.googleapis.com", "oauth2.googleapis.com", "www.googleapis.com",
-         "generativelanguage.googleapis.com")
+         "aicode.googleapis.com", "businessaicode.googleapis.com", "oauth2.googleapis.com",
+         "www.googleapis.com", "generativelanguage.googleapis.com")
 # The port of the CLI's way out in its sandbox.
 PROXY_PORT = 3128
 # The settings Haskap writes at every start: its telemetry off. Everything else it runs with is on
