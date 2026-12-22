@@ -411,6 +411,11 @@ What Haskap does:
   credential in a file in its own folder (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE`, since no keyring
   reaches its sandbox), which Haskap never reads, copies or sends. Haskap asks the CLI only
   whether it is signed in (`agy login --status`) and which models it may use (`agy models`).
+* Run live on 2026-12-21 with a Google AI Pro account: the CLI listed the plan's models, a Haskap
+  agent's turn called a Haskap tool and completed in three requests (two and the title), and the
+  gate refused the CLI's telemetry (`play.googleapis.com`) and profile picture
+  (`lh3.googleusercontent.com`) hosts while its model requests went to `daily-cloudcode-pa` and
+  `aicode.googleapis.com`.
 * Bounded requests: the CLI reports each model request's tokens as it ends and asks Haskap's
   permission before each of Haskap's tools; at the turn's grant Haskap answers that permission
   "cancelled" and cancels the turn, so no request follows (hard, no overshoot). A new session's

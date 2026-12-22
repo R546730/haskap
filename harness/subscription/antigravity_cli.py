@@ -54,8 +54,9 @@ TERMS_URL = "https://antigravity.google/terms"
 # Google sign-in's models (cloudcode-pa, daily-cloudcode-pa, aicode, and businessaicode for a Google
 # Workspace account: the production endpoints the pinned 1.6.1 names), Google's sign-in token service
 # and account, and the Gemini API. Not antigravity.google.com (its remote agents and remote control,
-# which Haskap does not use) and not play.googleapis.com (its telemetry: refused by the gate, seen
-# on the pinned 1.6.1 against Google itself, 2026-12-21).
+# which Haskap does not use), not play.googleapis.com (its telemetry) and not lh3.googleusercontent.com
+# (the account's profile picture). Seen live on 2026-12-21 with a Google AI Pro sign-in: a turn used
+# oauth2, www, daily-cloudcode-pa and aicode, and completed with the other two refused by the gate.
 HOSTS = ("cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com",
          "aicode.googleapis.com", "businessaicode.googleapis.com", "oauth2.googleapis.com",
          "www.googleapis.com", "generativelanguage.googleapis.com")
