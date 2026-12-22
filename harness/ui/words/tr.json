@@ -273,6 +273,7 @@
  "Settings sections": "Ayar bölümleri",
  "Could not load this Settings section. {error}": "Bu Ayarlar bölümü yüklenemedi. {error}",
  "Local model": "Yerel model",
+ "Google plan (Antigravity)": "Google planı (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "Henüz bir şey yok. Aşağıdan bir plan veya anahtar bağlayın.",
  "Agent workflow connections": "Ajan iş akışı bağlantıları",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "Mevcut tüm bağlayıcılar aşağıda kullanılabilir durumda kalır. Depoyu değiştiren iş akışları yine de yerel yürütme katmanını gerektirir; bağlı Mac hesabınız ana sayfadaki konuşmaları yanıtlayabilir.",

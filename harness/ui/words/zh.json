@@ -268,6 +268,7 @@
  "Settings sections": "设置分区",
  "Could not load this Settings section. {error}": "无法加载此设置分区。{error}",
  "Local model": "本地模型",
+ "Google plan (Antigravity)": "Google 套餐 (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "暂无内容。请在下方连接套餐或密钥。",
  "Agent workflow connections": "智能体工作流连接",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "所有现有连接器仍在下方可用。修改仓库的工作流仍需要原生执行层；你已连接的 Mac 账户可以在主页面上回答对话。",

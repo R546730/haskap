@@ -268,6 +268,7 @@
  "Settings sections": "Các mục cài đặt",
  "Could not load this Settings section. {error}": "Không thể tải mục Cài đặt này. {error}",
  "Local model": "Model cục bộ",
+ "Google plan (Antigravity)": "Gói Google (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "Chưa có gì. Hãy kết nối một gói hoặc một khóa bên dưới.",
  "Agent workflow connections": "Kết nối cho workflow agent",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "Tất cả các connector hiện có vẫn dùng được bên dưới. Workflow thay đổi repository vẫn cần lớp thực thi native; tài khoản Mac đã kết nối của bạn có thể trả lời các cuộc trò chuyện trên trang chính.",
