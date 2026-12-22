@@ -3800,11 +3800,22 @@ const here = t => sentence(String(t || '').replace(/ in Settings, Models\.?$/, '
 let provSeen = {}, provRunning = 0;
 // Sets a provider card's message line (when text is not null).
 const setMsg = (card, text) => { const m = card && (card.querySelector('#msg-' + CSS.escape(card.id.replace(/^route-/, ''))) || card.querySelector('.pmsg')); if (m && text != null) m.textContent = text; };
+// Marks the connection card holding msg busy while a sign-in it started is starting (its start
+// request in flight, which takes seconds on a slow computer), so the page's poll (refreshRoutes)
+// does not draw the card again meanwhile: what the start then says or draws on it would go to a
+// card no longer on the page, and the person would see the sign-in come to nothing.
+// Returns: a function that ends the mark.
+function cardBusy(msg){
+  const card = msg.closest('[data-part=provider-route]');
+  if (card) card.dataset.busy = '1';
+  return () => { if (card) delete card.dataset.busy; };
+}
 // Reads GET /api/providers again and redraws the connection the action was on (route id; unless
 // onlyIfChanged and it did not change), and any other whose own listing changed meanwhile (not
-// one that has a sign-in or a key being entered on it). A connection that was connected or
-// disconnected moves between Connected and Connect another: the lists are drawn again, its
-// pop-up closes, and a newly connected one is shown open. Sets note on its card.
+// one that has a sign-in starting (cardBusy) or shown, or a key being entered, on it). A
+// connection that was connected or disconnected moves between Connected and Connect another:
+// the lists are drawn again, its pop-up closes, and a newly connected one is shown open. Sets
+// note on its card.
 // Returns: the new card, the existing one, or null when the listing could not be read.
 async function refreshRoutes(id, note, onlyIfChanged){
   let d; try { d = await api('/api/providers'); } catch (e) { return null; }
@@ -3830,7 +3841,7 @@ async function refreshRoutes(id, note, onlyIfChanged){
     const old = document.getElementById('route-' + r.id); if (!old) continue;
     const json = JSON.stringify(r);
     if (provSeen[r.id] === json && (r.id !== id || onlyIfChanged)) continue;
-    if (r.id !== id && (old.querySelector('.claude-attempt, .kimi-attempt, .copilot-attempt') || old.querySelector('input:focus'))) continue;
+    if (r.id !== id && (old.dataset.busy || old.querySelector('.claude-attempt, .kimi-attempt, .copilot-attempt') || old.querySelector('input:focus'))) continue;
     const fresh = routeCard(r, old.dataset.mode); old.replaceWith(fresh); provSeen[r.id] = json;
     if (r.id === id) mine = fresh;
   }
@@ -4635,16 +4646,24 @@ function claudeRecheck(){
   })();
 }
 // Starts the relayed sign-in (POST /api/providers/claude-code/signin/start)
-// and shows its attempt (claudeAttempt).
+// and shows its attempt (claudeAttempt). The card stays as it is while it starts (cardBusy); one
+// that did not start (or ended already: expired, failed) is drawn again from the listing with
+// what happened, as an attempt's end is, so the poll does not draw it again without the words.
 async function connectClaude(btn, msg, redraw){
   btn.disabled = true; msg.textContent = T('Starting Claude Code’s sign-in on {host}…', {host: hostName()});
   // Drawn again meanwhile: Claude Code reported another state, now shown.
   if (claudeRead.pending) await claudeRead.pending;
   if (!document.body.contains(msg)) return;
-  const r = await post('/api/providers/claude-code/signin/start', {}).catch(e => ({ok: false, error: String(e)}));
-  if (!r.ok || !CLAUDE_ACTIVE.includes(r.status) || !r.url) {
-    btn.disabled = false; msg.textContent = sentence(r.error || r.message || T('The sign-in did not start.')); return; }
-  claudeAttempt(r, msg, redraw, btn);
+  const done = cardBusy(msg);
+  try {
+    const r = await post('/api/providers/claude-code/signin/start', {}).catch(e => ({ok: false, error: String(e)}));
+    if (CLAUDE_ACTIVE.includes(r.status) && r.ok && r.url) { claudeAttempt(r, msg, redraw, btn); return; }
+    const say = sentence(r.error || r.message || T('The sign-in did not start.'));
+    const fresh = await redraw(say);
+    // (The listing could not be read: the card is still this one.)
+    if (!fresh) { btn.disabled = false; msg.textContent = say; return; }
+    const go = fresh.querySelector('#claude-connect'); if (go) go.focus();
+  } finally { done(); }
 }
 // A sign-in waiting for its code: Anthropic's page, the field for the code it shows (POST
 //   /api/providers/claude-code/signin/code), Cancel (POST .../signin/cancel), and the outcome in
@@ -4778,12 +4797,16 @@ async function connectKimi(btn, region, msg, redraw){
   // the execution computer has started the sign-in.
   const w = window.nativeOpen('about:blank', '_blank');
   btn.disabled = true; msg.textContent = T('Starting the sign-in on {host}…', {host: hostName()});
-  const r = await post('/api/providers/kimi-code/signin/start', {region}).catch(e => ({ok: false, error: String(e)}));
-  if (!r.ok) { if (w) w.close(); btn.disabled = false; msg.textContent = sentence(r.error || T('Could not start the sign-in.'));
-    if (r.code === 'incompatible' || r.code === 'not_installed') msg.append(' ', helpLink('provider-kimi-code')); return; }
-  if (r.status === 'authenticated') { if (w) w.close(); await redraw((r.account || {}).nickname ? T('Signed in as {name}.', {name: r.account.nickname}) : T('Signed in as your Kimi account.')); return; }
-  if (w) { w.opener = null; w.location.href = r.verification_uri_complete; }
-  kimiAttempt(r, msg, redraw, btn, !w);
+  // (The card stays as it is while it starts: cardBusy.)
+  const done = cardBusy(msg);
+  try {
+    const r = await post('/api/providers/kimi-code/signin/start', {region}).catch(e => ({ok: false, error: String(e)}));
+    if (!r.ok) { if (w) w.close(); btn.disabled = false; msg.textContent = sentence(r.error || T('Could not start the sign-in.'));
+      if (r.code === 'incompatible' || r.code === 'not_installed') msg.append(' ', helpLink('provider-kimi-code')); return; }
+    if (r.status === 'authenticated') { if (w) w.close(); await redraw((r.account || {}).nickname ? T('Signed in as {name}.', {name: r.account.nickname}) : T('Signed in as your Kimi account.')); return; }
+    if (w) { w.opener = null; w.location.href = r.verification_uri_complete; }
+    kimiAttempt(r, msg, redraw, btn, !w);
+  } finally { done(); }
 }
 // A sign-in in progress: Kimi's page and the code, Cancel (POST
 //   /api/providers/kimi-code/signin/cancel), then its outcome. Polls GET
@@ -4894,11 +4917,15 @@ function copilotActions(r, row, msg, redraw){
 // /api/providers/copilot/signin/start) and shows GitHub's page and code.
 async function connectCopilot(btn, msg, redraw){
   btn.disabled = true; msg.textContent = T('Starting the sign-in on {host}…', {host: hostName()});
-  const r = await post('/api/providers/copilot/signin/start', {}).catch(e => ({ok: false, error: String(e)}));
-  if (!r.ok) { btn.disabled = false; msg.textContent = sentence(r.error || T('Could not start the sign-in.'));
-    if (r.code === 'not_installed') msg.append(' ', helpLink('provider-copilot')); return; }
-  if (r.status === 'authenticated') { await redraw((r.account || {}).login ? T('Signed in as {name}.', {name: r.account.login}) : T('Signed in as your GitHub account.')); return; }
-  copilotAttempt(r, msg, redraw, btn);
+  // (The card stays as it is while it starts: cardBusy.)
+  const done = cardBusy(msg);
+  try {
+    const r = await post('/api/providers/copilot/signin/start', {}).catch(e => ({ok: false, error: String(e)}));
+    if (!r.ok) { btn.disabled = false; msg.textContent = sentence(r.error || T('Could not start the sign-in.'));
+      if (r.code === 'not_installed') msg.append(' ', helpLink('provider-copilot')); return; }
+    if (r.status === 'authenticated') { await redraw((r.account || {}).login ? T('Signed in as {name}.', {name: r.account.login}) : T('Signed in as your GitHub account.')); return; }
+    copilotAttempt(r, msg, redraw, btn);
+  } finally { done(); }
 }
 // A sign-in in progress: "Open github.com/login/device and enter CODE", Cancel (POST
 //   /api/providers/copilot/signin/cancel), then its outcome. Polls GET
