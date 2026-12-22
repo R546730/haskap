@@ -52,7 +52,6 @@ Hacer bien el software exige muchos pasos: dar forma a la idea, planificar, escr
 - **De la idea a la pull request fusionada.** Una ejecución construye el cambio, ejecuta las pruebas, lo comprueba y hace que lo revise un modelo de otra familia. Tú lo apruebas, y Haskap abre la pull request y sigue sus comprobaciones y revisiones hasta que la fusiones. Si una comprobación falla, ofrece **Corregirlo** ([Flujos de trabajo](../../guides/workflows.md)).
 - **Los mismos controles para cada herramienta.** Cada entrada se ejecuta en su propio sandbox, con tus conexiones, dentro de un único límite de gasto, con sus comandos arriesgados comprobados y lo que produjo también comprobado. Nada se conserva hasta que lo apruebes ([Seguridad](security.md)).
 - **Tus propios agentes y flujos de trabajo.** Pide a Haskap que cree un agente para una tarea que haces a menudo, o guarda un flujo de trabajo que te guste. Menciona tus agentes con @ en cualquier conversación, úsalos como pasos y exporta o importa agentes y flujos de trabajo para compartirlos.
-- **Equipos.** Comparte una conversación con personas de confianza, cada una en su propio Haskap, mediante una conexión cifrada de extremo a extremo. Planifica con ellas y ejecuta pasos en el Haskap de un compañero bajo sus propios controles: las herramientas y los ordenadores de varias personas trabajando como uno solo, para un equipo de trabajo o un hackathon ([Equipos](../../guides/crews.md)).
 - **Tus modelos, tus máquinas.** Usa un plan de Claude, ChatGPT, GitHub Copilot, Kimi o GLM, una clave de API, OpenRouter o un modelo local ([Proveedores de modelos](../../models/providers.md)). Ejecuta en este ordenador, en una VM dentro de él o en otra máquina que añadas ([Máquinas](../../guides/machines.md)).
 - **Cualquiera puede añadir un proyecto.** El catálogo crece mediante pull requests: un proyecto de código abierto añadido como entrada obtiene al instante el sandbox, los límites, las conexiones de modelos y los flujos de trabajo ([Contribuir](CONTRIBUTING.md)).
 
@@ -72,7 +71,7 @@ O compila tú mismo el paquete desde una copia del código fuente con `make deb`
 
 Abre **Haskap OSS** desde el menú de aplicaciones. En el primer inicio comprueba este equipo y pregunta qué tamaño instalar (**Light**, **Medium** o **Full**); no se instala nada hasta que elijas. Después te pide que configures el propietario. Para desinstalarla: `sudo apt remove haskap-desktop`.
 
-**Light** es una primera muestra del catálogo: unas pocas entradas que solo necesitan un modelo conectado. **Medium**, la opción por defecto, añade las herramientas del día a día de cada estante, y **Full** es todas las entradas. El equipo de Haskap elige a mano Light y Medium; una entrada nueva va en Full hasta que se revisa. Consulta [Tamaños de instalación](../../install/sizes.md).
+[Tamaños de instalación](../../install/sizes.md) enumera las entradas de cada tamaño y el espacio en disco que ocupa cada uno.
 
 ### App de Mac
 
@@ -93,6 +92,20 @@ cd haskap
 1. Conviértete en el propietario: tu dirección de Gmail, una contraseña de Haskap, una contraseña de aplicación de Gmail y luego el código que Haskap te envía por correo ([Inicio de sesión](../../install/access.md)).
 2. Conecta un modelo en **Settings, Models**.
 3. Describe lo que quieres en una conversación nueva.
+
+## Modos de aprobación
+
+Haskap comprueba lo que hizo una ejecución antes de conservar nada. El modo de aprobación decide cuánto hace sin preguntarte. Elígelo en el chip junto al botón de enviar; **Preguntar** es el modo por defecto.
+
+| | **Preguntar** | **Comprobaciones superadas** | **Totalmente automático** |
+|---|---|---|---|
+| Conservar lo que hizo una ejecución | te pregunta | lo conserva si pasaron todas las comprobaciones; si no, pregunta | lo conserva y te dice qué encontraron las comprobaciones |
+| Cambiar el plan de una ejecución mientras se ejecuta | te pregunta | te pregunta | lo cambia y lo dice en la conversación |
+| Subir el límite de gasto de una ejecución o cuántas veces puede cambiar su plan | te pregunta | te pregunta | lo sube cuando lo que queda merece la pena, y lo dice |
+| Subir a GitHub | te pregunta | te pregunta | te pregunta |
+| Una acción de riesgo **Muy alto**: una que publica, paga o no se puede deshacer | te pregunta | te pregunta | te pregunta |
+
+En todos los modos, el objetivo y las comprobaciones del final se quedan como están, y tu tope diario de gasto para claves de API se mantiene. Un modo nuevo se aplica a toda ejecución cuyas comprobaciones terminen a partir de entonces ([Cómo dirige Haskap una ejecución](../../guides/workflows.md#haskap-drives-the-run)).
 
 ## Documentación
 

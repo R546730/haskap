@@ -71,9 +71,10 @@ _HELP_TOPIC = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
 TOPICS = ("access", "connections", "crews")
 # The documentation of what lives under the Experiments (Crews and voice calls): hidden from the
 # assistant while the Experiments are off, so Help never talks about an Experiment feature then
-# (the page hides it too). docs/guides/crews.md is Crews'; an "experiments" section elsewhere (the
-# install guide's) names them as well. "crews" leaves the check and propose topics then.
-EXPERIMENT_DOCS = ("docs/guides/crews.md",)
+# (the page hides it too). docs/guides/experiments.md is theirs and docs/guides/crews.md Crews'; an
+# "experiments" section elsewhere (the install sizes page's) names them as well. "crews" leaves the
+# check and propose topics then.
+EXPERIMENT_DOCS = ("docs/guides/experiments.md", "docs/guides/crews.md")
 
 
 # Returns: Whether the Experiments are on (an unreadable state counts as off: Help hides an

@@ -128,7 +128,7 @@ elementy. Zanim zaczniesz nowy adapter, zajrzyj do istniejącego dla podobnego r
 **Funkcje.** Przy wszystkim, co jest większe niż poprawka, najpierw otwórz issue, żebyśmy mogli
 pogadać, jak to pasuje, zanim poświęcisz na to czas.
 
-Nowa funkcja samego Haskapa trafia do [Eksperymentów](../../install/sizes.md#experiments): jest ukryta, a jej ścieżki odrzucane, dopóki osoba nie zainstaluje Eksperymentów, i wychodzi z nich dopiero wtedy, gdy zespół Haskapa uzna, że jest gotowa. Nowy lub zaktualizowany wpis w katalogu ani poprawka tam nie trafiają. [AGENTS.md](../../../AGENTS.md) opisuje, jak to zrobić, dla ciebie i twojego agenta programistycznego.
+Nowa funkcja samego Haskapa trafia do [Eksperymentów](../../guides/experiments.md): jest ukryta, a jej ścieżki odrzucane, dopóki osoba nie zainstaluje Eksperymentów, i wychodzi z nich dopiero wtedy, gdy zespół Haskapa uzna, że jest gotowa. Nowy lub zaktualizowany wpis w katalogu ani poprawka tam nie trafiają. [AGENTS.md](../../../AGENTS.md) opisuje, jak to zrobić, dla ciebie i twojego agenta programistycznego.
 
 ## Jak projekt trafia do katalogu
 

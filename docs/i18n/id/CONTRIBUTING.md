@@ -128,7 +128,7 @@ Anda memulai yang baru. Entri baru masuk ke instalasi Full; tim Haskap meninjau 
 **Fitur.** Untuk apa pun yang lebih besar dari sebuah perbaikan, tolong buka issue dulu, supaya
 kita bisa membahas bagaimana hal itu cocok sebelum Anda menghabiskan waktu untuknya.
 
-Fitur baru Haskap sendiri hadir sebagai salah satu [Eksperimen](../../install/sizes.md#experiments): tersembunyi, rutenya ditolak, sampai orang itu memasang Eksperimen, dan baru keluar dari sana ketika tim Haskap memutuskan fitur itu siap. Entri katalog baru atau yang diperbarui, serta perbaikan, tidak masuk ke sana. [AGENTS.md](../../../AGENTS.md) menjelaskan caranya, untuk Anda dan agen coding Anda.
+Fitur baru Haskap sendiri hadir sebagai salah satu [Eksperimen](../../guides/experiments.md): tersembunyi, rutenya ditolak, sampai orang itu memasang Eksperimen, dan baru keluar dari sana ketika tim Haskap memutuskan fitur itu siap. Entri katalog baru atau yang diperbarui, serta perbaikan, tidak masuk ke sana. [AGENTS.md](../../../AGENTS.md) menjelaskan caranya, untuk Anda dan agen coding Anda.
 
 ## Bagaimana sebuah proyek masuk ke katalog
 
