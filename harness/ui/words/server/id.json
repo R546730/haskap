@@ -2664,5 +2664,17 @@
  "Search the web": "Mencari di web",
  "the report's sources{#shown on the call's stage}": "sumber laporan",
  "Paused before {step}, for Haskap's change to the plan.": "Dijeda sebelum {step}, untuk perubahan rencana dari Haskap.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity belum dibuat untuk Windows di Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity belum dibuat untuk macOS di Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity memerlukan Antigravity CLI {version} di komputer ini; jalankan ./setup.sh install antigravity",
+ "Antigravity sign-in": "Status masuk Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Masuk dengan Google (Antigravity) di Setelan, Model.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Status masuk Antigravity telah berakhir; masuk lagi di Setelan, Model & penggunaan.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Memakai kuota Antigravity akun Google Anda; batas pengeluaran Haskap untuk kunci API tidak mencakupnya.",
+ "an Antigravity sign-in": "status masuk Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "tidak ada akun Google yang masuk ke Antigravity. Masuk di Setelan, Model",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "status masuk Antigravity telah berakhir. Masuk lagi di Setelan, Model",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "Antigravity CLI yang terpasang bukan build yang dipatok (sha256-nya berbeda); jalankan ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "instans ini hanya menjangkau pengganti lokal, dan tidak ada pengganti Antigravity yang diatur",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Menemukan karya terbitan yang paling dekat, menyebutkan dengan tepat apa yang ditambahkan karya ini, dan apakah itu memenuhi standar yang dituju."
 }

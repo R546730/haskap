@@ -231,7 +231,7 @@
  "Optional. Only needed to run steps in machines of their own. Install it later with sudo apt install incus.": "Facultatif. Nécessaire uniquement pour exécuter des étapes dans des machines dédiées. Installez-le plus tard avec sudo apt install incus.",
  "Install them with this system's package manager, then check again.": "Installez-les avec le gestionnaire de paquets de ce système, puis vérifiez à nouveau.",
  "Haskap and its Python environment": "Haskap et son environnement Python",
- "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI)": "Clients de modèles (Codex, Claude Code, Kimi Code CLI, Copilot CLI)",
+ "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)": "Clients de modèles (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)",
  "Voice input": "Saisie vocale",
  "Document readers": "Lecteurs de documents",
  "Tool search model": "Modèle de recherche d’outils",

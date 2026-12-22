@@ -2664,5 +2664,17 @@
  "Search the web": "웹 검색",
  "the report's sources{#shown on the call's stage}": "보고서의 출처",
  "Paused before {step}, for Haskap's change to the plan.": "Haskap의 계획 변경을 위해 {step} 전에 일시 중지했습니다.",
+ "Antigravity is not built for Windows in Haskap yet": "Haskap에서는 아직 Windows용 Antigravity가 만들어지지 않았습니다",
+ "Antigravity is not built for macOS in Haskap yet": "Haskap에서는 아직 macOS용 Antigravity가 만들어지지 않았습니다",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity에는 이 컴퓨터에 Antigravity CLI {version}이 필요합니다. ./setup.sh install antigravity를 실행하세요",
+ "Antigravity sign-in": "Antigravity 로그인",
+ "Sign in with Google (Antigravity) in Settings, Models.": "설정, 모델에서 Google(Antigravity)로 로그인하세요.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Antigravity 로그인이 끝났습니다. 설정, 모델 및 사용량에서 다시 로그인하세요.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Google 계정의 Antigravity 할당량을 사용합니다. API 키에 대한 Haskap의 지출 한도는 적용되지 않습니다.",
+ "an Antigravity sign-in": "Antigravity 로그인",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "Antigravity에 로그인된 Google 계정이 없습니다. 설정, 모델에서 로그인하세요",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "Antigravity 로그인이 끝났습니다. 설정, 모델에서 다시 로그인하세요",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "설치된 Antigravity CLI가 고정된 빌드가 아닙니다(sha256이 다름). ./setup.sh install antigravity를 실행하세요",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "이 인스턴스는 로컬 대체 서버에만 연결되며, Antigravity 대체가 설정되지 않았습니다",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "이미 발표된 가장 가까운 연구를 찾고, 이 연구가 거기에 정확히 무엇을 더하는지, 그리고 그것이 목표로 하는 기준을 넘는지 말합니다."
 }

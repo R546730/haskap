@@ -78,6 +78,8 @@ KINDS = {
     # The plan's own client, GitHub's (non-free, not a catalog entry): as Claude Code is the
     # Claude plan's.
     "copilot_sub": ("copilot/claude-sonnet-4.5", None),
+    # Google's own client for the Antigravity sign-in (not a catalog entry, used under Google's terms).
+    "antigravity_sub": ("antigravity/gemini-3.8-flash-low", None),
     "api_key:anthropic": ("anthropic/claude-haiku-5-5", "claude-code"),
     "api_key:openai": ("openai/gpt-6-luna", "codex"),
     "api_key:kimi": ("kimi/kimi-k2.5", "codex"),

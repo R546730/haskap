@@ -56,7 +56,8 @@ FILE = "client-models.json"
 # How long a list is used before the client is asked again (while it can be asked).
 TTL_S = 15 * 60
 # Routes whose list is read by asking the official client itself.
-ASKED = {"claude-code": "Claude Code", "chatgpt": "Codex", "copilot": "the GitHub Copilot CLI"}
+ASKED = {"claude-code": "Claude Code", "chatgpt": "Codex", "copilot": "the GitHub Copilot CLI",
+         "antigravity": "the Antigravity CLI"}
 # Routes whose client lists no models: Haskap's own entries for them are kept (said as such).
 OWN_LIST = ("kimi-code", "glm-coding")
 # Who reports a route's limits, as the picker says it ("as Kimi reported"); an API key's is its
@@ -163,7 +164,7 @@ def _key(route_id: str) -> str:
     from harness.runtime import toolchains
 
     name = {"claude-code": "claude_code", "chatgpt": "codex", "kimi-code": "kimi_code",
-            "copilot": "copilot"}.get(route_id)
+            "copilot": "copilot", "antigravity": "antigravity"}.get(route_id)
     version = ""
     if name:
         with contextlib.suppress(Exception):
@@ -265,6 +266,33 @@ def _copilot_ask() -> tuple[list[dict], dict]:
         "subscription": copilot_signin.plan_name(copilot_signin.account())}
 
 
+# Returns: The Antigravity CLI's models (harness.subscription.antigravity_cli.model_rows) as listing
+#   rows, references ``antigravity/<id>``: each id names a model at one thinking level, as the CLI
+#   lists it ("gemini-3.8-flash-low"), so each is offered as listed. The CLI says no window or output
+#   limit. What every model it runs can take is the CLI's own, the same for each: tool calls (it calls
+#   a session's MCP tools: antigravity_runtime, tests/subscriptions/test_antigravity_runtime.py) and
+#   pictures (its ACP ``initialize`` answers ``promptCapabilities.image: true``; pinned 1.6.1).
+CLIENT_CAPS = ("tool_calls", "vision")
+
+
+def antigravity_rows(rows: list[dict]) -> list[dict]:
+    return [{"id": str(r["id"]), "model": f"antigravity/{r['id']}",
+             "name": str(r.get("name") or r["id"]), "description": "", "default": False,
+             "efforts": [], "default_effort": "", "client_caps": list(CLIENT_CAPS)}
+            for r in rows or [] if isinstance(r, dict) and r.get("id")]
+
+
+# Returns: The Antigravity CLI's model list for its signed-in account, read now from its own
+#   ``models`` (no model request).
+# Errors: whatever the read raised; LookupError when the CLI holds no Google sign-in.
+def _antigravity_ask() -> tuple[list[dict], dict]:
+    from harness.subscription import antigravity_cli
+
+    if antigravity_cli.sign_in_status().get("method") != "google":
+        raise LookupError("the Antigravity CLI holds no Google sign-in")
+    return antigravity_rows(antigravity_cli.models()), {}
+
+
 # Keeps ``rows`` (listing rows) as route_id's list, read now by another caller of the client (a
 #   sign-in or refresh that already asked it).
 def note(route_id: str, rows: list[dict], extra: dict | None = None) -> None:
@@ -329,6 +357,8 @@ def _ask(route_id: str, route) -> tuple[list[dict], dict]:
         return _codex_rows()
     if route_id == "copilot":
         return _copilot_ask()
+    if route_id == "antigravity":
+        return _antigravity_ask()
     rows = _offered_rows(route_id, route)
     if rows is None and route_id in OWN_LIST:
         # Its client lists none: the entries Haskap already had for it, said as Haskap's.

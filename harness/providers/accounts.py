@@ -526,7 +526,7 @@ def disconnect(route_id: str, *, cwd: Path | None = None) -> dict:
         from harness.providers import local_models
 
         local_models.clear()
-    if a.id not in ("claude-code", "chatgpt", "kimi-code", "copilot"):
+    if a.id not in ("claude-code", "chatgpt", "kimi-code", "copilot", "antigravity"):
         # A key route: the key is removed, the route marked and the marker
         # applied everywhere (``provider_keys.delete``, ``mark_disconnected``).
         _LAST_MARK.pop(a.id, None)
@@ -565,6 +565,14 @@ def disconnect(route_id: str, *, cwd: Path | None = None) -> dict:
             r = copilot_signin.disconnect()
             if not r.get("removed"):
                 return undo(str(r.get("error") or "The GitHub Copilot CLI did not sign out."))
+    elif a.id == "antigravity":
+        # The Antigravity CLI's own sign-out (it discards the credential it keeps).
+        from harness.subscription import antigravity_signin
+
+        if antigravity_signin.account() is not None:
+            r = antigravity_signin.disconnect()
+            if not r.get("removed"):
+                return undo(str(r.get("error") or "The Antigravity CLI did not sign out."))
     else:
         from harness.providers import kimi_usage
         from harness.subscription import kimi_signin
@@ -611,6 +619,13 @@ def refresh_models(route_id: str, *, cwd: Path | None = None) -> dict:
         if copilot_signin.account() is None:
             return {"supported": False}
         return {"supported": True, "models": copilot_signin.refresh().get("models") or []}
+    if a.id == "antigravity":
+        # The model list, as the Antigravity CLI reports it.
+        from harness.subscription import antigravity_signin
+
+        if antigravity_signin.account() is None:
+            return {"supported": False}
+        return {"supported": True, "models": antigravity_signin.refresh().get("models") or []}
     if not a.check_url:
         return {"supported": False}
     from harness.runtime import provider_keys
@@ -684,7 +699,7 @@ PLAN_REFUSALS = {"kimi-code": frozenset({"kimi_plan_access"}),
                  "claude-code": frozenset({"claude_model_not_found"}),
                  "copilot": frozenset({"copilot_model_policy"})}
 PLAN_COMPANY = {"kimi-code": "Kimi", "glm-coding": "Z.ai", "claude-code": "Anthropic",
-                "chatgpt": "OpenAI", "copilot": "GitHub"}
+                "chatgpt": "OpenAI", "copilot": "GitHub", "antigravity": "Google"}
 
 
 # A positive number as a float time, else None.
@@ -958,6 +973,10 @@ def _sub_account(route_id: str, key_mode: bool | None = None,
         from harness.subscription import copilot_signin
 
         return copilot_signin.account()
+    if route_id == "antigravity":
+        from harness.subscription import antigravity_signin
+
+        return antigravity_signin.account()
     return None
 
 
@@ -1008,6 +1027,10 @@ def _update_sub(route_id: str, key_mode: bool | None, **fields) -> bool:
         from harness.subscription import copilot_signin
 
         return copilot_signin.update_account(**fields) is not None
+    if route_id == "antigravity":
+        from harness.subscription import antigravity_signin
+
+        return antigravity_signin.update_account(**fields) is not None
     return False
 
 
@@ -1700,6 +1723,30 @@ def _copilot_route(a: Adapter, allowed: dict[str, bool]) -> Route:
     return _limit_route(a, acc.get("limit"), offered)
 
 
+# Antigravity: the Antigravity CLI's own Google sign-in as Haskap last saw it (its models), the
+# pinned CLI to run it, or as its recorded limit shows.
+def _antigravity_route(a: Adapter, allowed: dict[str, bool]) -> Route:
+    from harness.subscription import antigravity_cli, antigravity_signin
+
+    acc = antigravity_signin.account()
+    if acc is None:
+        return Route(a, False, False, "not_connected",
+                     _kept(saying("Sign in with Google (Antigravity) in Settings, Models.")))
+    offered = frozenset(acc["models"]) if isinstance(acc.get("models"), list) else None
+    if not allowed.get(a.id, True):
+        return _off(a, offered)
+    if acc.get("state") == "expired":
+        return Route(a, True, True, "expired",
+                     _kept(saying("The Antigravity sign-in has ended; sign in again in "
+                                 "Settings, Models & usage.")), offered)
+    if why := antigravity_cli.refusal():
+        state = "not_installed" if antigravity_cli.missing() else "unsupported"
+        return Route(a, True, True, state, desktop_host.say(
+            why[:1].upper() + why[1:] + ".", "install", "Antigravity needs the Antigravity CLI"),
+            offered)
+    return _limit_route(a, acc.get("limit"), offered)
+
+
 # The Claude subscription: Claude Code's own sign-in as Haskap last saw it, with the
 # pinned Claude Code to run it. No model list is documented, so nothing is offered.
 def _claude_code_route(a: Adapter, allowed: dict[str, bool]) -> Route:
@@ -1768,6 +1815,8 @@ def routes(cwd: Path | None = None) -> dict[str, Route]:
             out[a.id] = _glm_coding_route(a, allowed, cwd)
         elif a.id == "copilot":
             out[a.id] = _copilot_route(a, allowed)
+        elif a.id == "antigravity":
+            out[a.id] = _antigravity_route(a, allowed)
         elif a.id == "local":
             out[a.id] = _local_route(a, allowed)
         elif a.env:

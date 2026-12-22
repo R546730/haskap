@@ -2667,5 +2667,17 @@
  "Search the web": "البحث في الويب",
  "the report's sources{#shown on the call's stage}": "مصادر التقرير",
  "Paused before {step}, for Haskap's change to the plan.": "متوقف مؤقتًا قبل {step}، من أجل تغيير Haskap للخطة.",
+ "Antigravity is not built for Windows in Haskap yet": "لم يُبنَ Antigravity بعد لـ Windows في Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "لم يُبنَ Antigravity بعد لـ macOS في Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "يحتاج Antigravity إلى Antigravity CLI {version} على هذا الحاسوب؛ شغّل ./setup.sh install antigravity",
+ "Antigravity sign-in": "تسجيل الدخول إلى Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "سجّل الدخول باستخدام Google (Antigravity) في الإعدادات، النماذج.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "انتهى تسجيل الدخول إلى Antigravity؛ سجّل الدخول مرة أخرى في الإعدادات، النماذج والاستخدام.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "يستهلك حصة Antigravity في حساب Google الخاص بك؛ ولا يشمله حد الإنفاق في Haskap لمفاتيح API.",
+ "an Antigravity sign-in": "تسجيل دخول إلى Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "لم يُسجَّل دخول أي حساب Google إلى Antigravity. سجّل الدخول في الإعدادات، النماذج",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "انتهى تسجيل الدخول إلى Antigravity. سجّل الدخول مرة أخرى في الإعدادات، النماذج",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "Antigravity CLI المثبّت ليس الإصدار المثبّت (يختلف sha256 الخاص به)؛ شغّل ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "هذه النسخة لا تصل إلا إلى البدائل المحلية، ولم يُضبط بديل لـ Antigravity",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "يجد أقرب عمل منشور، ويقول بالضبط ما يضيفه هذا العمل إليه، وهل يبلغ ذلك المستوى الذي يستهدفه."
 }

@@ -878,6 +878,15 @@ def copilot_home() -> Path:
     return Path(override) if override else (state_dir() / "copilot")
 
 
+# Returns: Haskap's directory for the Antigravity CLI: ``home`` is its HOME (its settings in
+#   ``.gemini/antigravity-cli``, its conversations and the sign-in it keeps itself in a file there,
+#   which Haskap does not read), beside the empty directory its turns run in, which holds the
+#   session's agent file, and the account record (no secret).
+def antigravity_home() -> Path:
+    override = env("ANTIGRAVITY_HOME")
+    return Path(override) if override else (state_dir() / "antigravity")
+
+
 # Returns: The GLM Coding Plan connection record (when connected, models a call
 #   completed on, the last limit, the local usage count). No credential: the
 #   key is in the provider key store.

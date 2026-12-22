@@ -82,6 +82,7 @@ models:
     kimi_sub: rehost
     glm_sub: rehost
     copilot_sub: rehost
+    antigravity_sub: rehost
   # Its own Gemini search (search: gemini)'s google-genai client hard-codes Google's address:
   # stood in for in its jail and sent to Haskap's Gemini route on the run's grant, paid by the
   # Gemini API key.

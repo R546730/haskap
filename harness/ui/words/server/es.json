@@ -2667,5 +2667,17 @@
  "Search the web": "Buscar en la web",
  "the report's sources{#shown on the call's stage}": "las fuentes del informe",
  "Paused before {step}, for Haskap's change to the plan.": "En pausa antes de {step}, por el cambio de Haskap al plan.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity aún no está preparado para Windows en Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity aún no está preparado para macOS en Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity necesita la CLI de Antigravity {version} en este equipo; ejecuta ./setup.sh install antigravity",
+ "Antigravity sign-in": "Inicio de sesión de Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Inicia sesión con Google (Antigravity) en Ajustes, Modelos.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "El inicio de sesión de Antigravity ha terminado; vuelve a iniciar sesión en Ajustes, Modelos y uso.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Usa la cuota de Antigravity de tu cuenta de Google; el límite de gasto de Haskap para claves de API no la cubre.",
+ "an Antigravity sign-in": "un inicio de sesión de Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "no hay ninguna cuenta de Google con la sesión iniciada en Antigravity. Inicia sesión en Ajustes, Modelos",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "el inicio de sesión de Antigravity ha terminado. Vuelve a iniciar sesión en Ajustes, Modelos",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "la CLI de Antigravity instalada no es la versión fijada (su sha256 es distinto); ejecuta ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "esta instancia solo llega a sustitutos locales y no hay ningún sustituto de Antigravity configurado",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Encuentra el trabajo ya publicado más cercano, dice exactamente qué le añade este trabajo y si eso alcanza el nivel al que apunta."
 }

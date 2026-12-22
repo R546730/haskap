@@ -45,10 +45,13 @@ AVAILABLE_ROUTES = frozenset({"proxy", "native", "rehost"})
 # The plans an entry with a model client of its own can be re-hosted on (each request
 # answered by a turn of the plan's own runtime: harness.entries.rehost), and the client
 # protocols re-hosting answers.
+# Antigravity's own client (the Antigravity CLI) is not a catalog entry either: an entry reaches it
+# only re-hosted, each request answered by a turn of the CLI (harness.subscription.antigravity_runtime).
 # GitHub Copilot's own client (the GitHub Copilot CLI) is not a catalog entry, and offers no
 # local endpoint of Copilot's models: an entry with a model client of its own reaches Copilot
 # only re-hosted, each request answered by a turn of the CLI with the entry's tools.
-REHOST_PLANS = frozenset({"claude_sub", "chatgpt_sub", "kimi_sub", "glm_sub", "copilot_sub"})
+REHOST_PLANS = frozenset({"claude_sub", "chatgpt_sub", "kimi_sub", "glm_sub", "copilot_sub",
+                          "antigravity_sub"})
 # The connections (not plans) an entry's requests are translated for: its client's
 # protocol into the Chat Completions the connection speaks, through the proxy's ordinary
 # path. OpenRouter and a local model's server both speak only Chat Completions.
@@ -119,13 +122,15 @@ REMOTE_NEEDS: frozenset[str] = frozenset({"display", "gpu", "browser", "containe
                                           "machine-appliance"})
 # The connection kinds Haskap has: every kind there is (manifest.CONNECTIONS).
 AVAILABLE_CONNECTIONS = frozenset({"api_key", "openrouter", "local", "claude_sub",
-                                   "chatgpt_sub", "kimi_sub", "glm_sub", "copilot_sub"})
+                                   "chatgpt_sub", "kimi_sub", "glm_sub", "copilot_sub",
+                                   "antigravity_sub"})
 
 # The connection kind of each provider route (harness.providers): its own plan, OpenRouter,
 # a local model's server, or an API key.
 _ROUTE_CONNECTION = {"openrouter": "openrouter", "local": "local", "claude-code": "claude_sub",
                      "chatgpt": "chatgpt_sub", "kimi-code": "kimi_sub",
-                     "glm-coding": "glm_sub", "copilot": "copilot_sub"}
+                     "glm-coding": "glm_sub", "copilot": "copilot_sub",
+                     "antigravity": "antigravity_sub"}
 
 
 # Returns: The connection kind of provider route ``route`` (an API key's unless it is
@@ -174,6 +179,7 @@ _CONNECTION_NAMES = {
     "claude_sub": N_("a Claude plan"), "chatgpt_sub": N_("a ChatGPT plan"),
     "kimi_sub": N_("a Kimi Code plan"), "glm_sub": N_("a GLM Coding Plan"),
     "copilot_sub": N_("a GitHub Copilot plan"),
+    "antigravity_sub": N_("an Antigravity sign-in"),
 }
 _PLATFORM_NAMES = {"linux-x64": "Linux x86-64", "linux-arm64": "Linux ARM64",
                    "darwin-x64": "macOS on Intel", "darwin-arm64": "macOS on Apple silicon",

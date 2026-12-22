@@ -13,7 +13,7 @@
 #     computer's is older, setup builds Haskap's own, harness.runtime.own_git, before
 #     anything else), bubblewrap able to make a sandbox, and
 #     Landlock ABI MIN_CONFINEMENT or later. Installed by setup, not needed to
-#     start: Node, Codex, Kimi Code CLI, Claude Code, GitHub Copilot CLI (the pinned
+#     start: Node, Codex, Kimi Code CLI, Claude Code, GitHub Copilot CLI, Antigravity CLI (the pinned
 #     toolchains), Google Chrome, the
 #     document readers (harness.documents.install, .runtime), tool search's model
 #     (harness.tool_search.install, .runtime; without it search matches keywords) and voice
@@ -53,7 +53,7 @@ from harness.runtime.run_env import subprocess_env
 DEFAULT_PORT = 8765
 PORT_RANGE = range(8765, 8800)
 START_SECONDS = 60
-TOOLCHAINS = ("node", "codex", "kimi-code", "claude-code", "copilot")
+TOOLCHAINS = ("node", "codex", "kimi-code", "claude-code", "copilot", "antigravity")
 # ("experiments" is installed only when asked for, by name: never by a plain setup run, so it is
 # not one of components().)
 INSTALLABLE = (*TOOLCHAINS, "chrome", "documents", "git", "voice", "ffmpeg", "incus", "ansible",
@@ -286,6 +286,8 @@ def _toolchain(cid: str) -> Component:
                         "claude_code"),
         "copilot": (toolchains.copilot(), "GitHub Copilot CLI", "Using a GitHub Copilot plan",
                     "copilot"),
+        "antigravity": (toolchains.antigravity(), "Antigravity CLI",
+                        "Signing in with Google (Antigravity)", "antigravity"),
     }[cid]
     version = str((decl.get(key) or {}).get("version") or "")
     why = toolchains.unavailable(decl.get(key) or {})
@@ -579,7 +581,7 @@ def install_component(cid: str, *, wait: float = 0) -> tuple[bool, str]:
 
 
 # The components whose earlier versions are removed once the pinned one is installed.
-PRUNED_AFTER = ("node", "codex", "kimi-code", "claude-code", "copilot")
+PRUNED_AFTER = ("node", "codex", "kimi-code", "claude-code", "copilot", "antigravity")
 
 
 # Returns: ``line`` with what toolchain_install.prune_superseded removed appended, when ``done``.

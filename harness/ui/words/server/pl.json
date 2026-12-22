@@ -3024,5 +3024,17 @@
  "Search the web": "Szukać w internecie",
  "the report's sources{#shown on the call's stage}": "źródła raportu",
  "Paused before {step}, for Haskap's change to the plan.": "Wstrzymano przed krokiem {step}: Haskap zmienia plan.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity nie jest jeszcze przygotowane dla Windows w Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity nie jest jeszcze przygotowane dla macOS w Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity potrzebuje Antigravity CLI {version} na tym komputerze; uruchom ./setup.sh install antigravity",
+ "Antigravity sign-in": "Logowanie Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Zaloguj się przez Google (Antigravity) w Ustawieniach, Modele.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Logowanie Antigravity wygasło; zaloguj się ponownie w Ustawieniach, Modele i użycie.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Korzysta z limitu Antigravity Twojego konta Google; limit wydatków Haskap dla kluczy API go nie obejmuje.",
+ "an Antigravity sign-in": "logowanie Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "do Antigravity nie jest zalogowane żadne konto Google. Zaloguj się w Ustawieniach, Modele",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "logowanie Antigravity wygasło. Zaloguj się ponownie w Ustawieniach, Modele",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "zainstalowane Antigravity CLI nie jest przypiętą wersją (jego sha256 się różni); uruchom ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "ta instancja łączy się tylko z lokalnymi zastępnikami, a nie ustawiono zastępnika Antigravity",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Znajduje najbliższą już opublikowaną pracę, mówi dokładnie, co ta praca do niej wnosi, i czy to wystarcza na poziom, do którego celuje."
 }

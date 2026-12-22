@@ -148,6 +148,7 @@ models:
     kimi_sub: rehost
     glm_sub: rehost
     copilot_sub: rehost
+    antigravity_sub: rehost
 network:
   models: proxy-only
   # Haskap's search and fetch, offered as its MCP servers when the run's settings allow them

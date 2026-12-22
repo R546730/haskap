@@ -43,7 +43,7 @@ BASE = {
                "connections": {"api_key": "proxy", "openrouter": "proxy", "local": "proxy",
                                "claude_sub": "rehost", "chatgpt_sub": "rehost",
                                "kimi_sub": "rehost", "glm_sub": "rehost",
-                               "copilot_sub": "rehost"}},
+                               "copilot_sub": "rehost", "antigravity_sub": "rehost"}},
     "controls": {"pause": "proxy-hold-and-stop", "resume": "restart",
                  "search": "blocked", "risky_commands": "environment-shim",
                  "result_checks": "by-output-kind", "approval": "settings-mode",

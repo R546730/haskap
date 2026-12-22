@@ -105,7 +105,7 @@ def test_the_curated_tiers_are_valid():
 # every catalog entry; Google
 # Chrome (installed with sudo) only where sudo may be asked; and that the sizes grow.
 def test_each_size_installs_its_parts():
-    clients = ["node", "codex", "kimi-code", "claude-code", "copilot"]
+    clients = ["node", "codex", "kimi-code", "claude-code", "copilot", "antigravity"]
     assert setup_sizes.components("light", sudo=False) == [*clients, "tool-search", "voice"]
     assert setup_sizes.components("medium", sudo=False) == [*clients, "documents", "tool-search",
                                                             "voice"]

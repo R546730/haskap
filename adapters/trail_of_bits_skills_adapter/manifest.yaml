@@ -65,7 +65,9 @@
 # (harness.entries.remote). Linux only (rootless Podman is Linux's).
 # * Burp Suite: PortSwigger's own program, not open source and not in the catalog. Its
 #   burpsuite-project-parser skill is offered as it ships and says so when Burp is not there.
-# * second-opinion's Antigravity: its host reports that review as skipped. Its plugins' slash
+# * second-opinion's Antigravity: its host reports that review as skipped. Google's terms allow it now
+#   (docs/models/providers-policy.md, Antigravity); running the Antigravity CLI inside the run's jail
+#   with the person's Google sign-in is not built yet. Its plugins' slash
 #   commands, sub-agents, hooks and Workflow scripts are given (pack.plugins), and
 #   second-opinion's Codex review is the pinned Codex in the sandbox on the run's grant
 #   (pack.clients codex).
@@ -1356,10 +1358,10 @@ accounts: [github]
 notices:
   - >-
     second-opinion asks Codex and Google's Antigravity for second opinions. Codex works here, on
-    your ChatGPT plan or OpenAI key. Antigravity isn't offered: Google's terms say that using
-    third-party software to access it is a breach, and Haskap running it for you would be
-    that, which could put your Google account at risk. Its review is reported as skipped.
-    Haskap will add it if Google allows tools or publishes an API for it.
+    your ChatGPT plan or OpenAI key. Antigravity isn't offered inside a run yet: Google's terms
+    now allow running its CLI from another tool, and Haskap runs it for its own agents
+    (Settings, Models, Antigravity), but running it inside a run's sandbox with your Google
+    sign-in is not built yet. Its review is reported as skipped until it is.
 entry_points:
   - id: review
     summary: Reviews the code in the working copy for security as the task asks, following the pack's skills, and writes the findings there.

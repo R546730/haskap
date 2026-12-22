@@ -198,13 +198,14 @@ def _home(name: str, ok) -> Path:
 
 
 # Returns {key: (directory name, check function)} for each of node, codex, kimi_code,
-# claude_code and copilot that config/toolchains.yaml declares with a version. uv is not included.
+# claude_code, copilot and antigravity that config/toolchains.yaml declares with a version. uv is
+# not included.
 def _checks() -> dict:
     d = declared()
     out = {}
     for key, name in (("node", _node_name), ("codex", _codex_name),
                       ("kimi_code", _kimi_name), ("claude_code", _claude_name),
-                      ("copilot", _copilot_name)):
+                      ("copilot", _copilot_name), ("antigravity", _antigravity_name)):
         decl = d.get(key) or {}
         if decl.get("version"):
             out[key] = (name(decl), _VALID[key](decl))
@@ -254,6 +255,11 @@ def _copilot_name(decl: dict) -> str:
     return f"copilot-{decl.get('version', '')}-{platform_tag()}"
 
 
+# Returns the Antigravity CLI directory name for a declaration: antigravity-<version>-<platform_tag()>.
+def _antigravity_name(decl: dict) -> str:
+    return f"antigravity-{decl.get('version', '')}-{platform_tag()}"
+
+
 # Returns the marker a package toolchain installed from its declaration carries
 # (harness.runtime.toolchain_install._install_package writes it): the pinned sha256, or
 # "sha1:<shasum>" for a declaration that pins the sha1 and no sha256; "" when it pins neither.
@@ -287,6 +293,7 @@ _VALID = {
     "kimi_code": lambda decl: _binary_ok(decl, str(decl.get("entry") or ""), "lockfile_sha256"),
     "claude_code": lambda decl: _binary_ok(decl, str(decl.get("binary") or "")),
     "copilot": lambda decl: _binary_ok(decl, str(decl.get("binary") or "")),
+    "antigravity": lambda decl: _binary_ok(decl, str(decl.get("binary") or "")),
 }
 
 
@@ -376,6 +383,13 @@ def claude_code() -> dict | None:
 def copilot_home_dir(decl: dict | None = None) -> Path:
     decl = decl if decl is not None else (declared().get("copilot") or {})
     return _home(_copilot_name(decl), _VALID["copilot"](decl))
+
+
+# Returns the directory of the declared Antigravity CLI (the given declaration, else the declared
+# one).
+def antigravity_home_dir(decl: dict | None = None) -> Path:
+    decl = decl if decl is not None else (declared().get("antigravity") or {})
+    return _home(_antigravity_name(decl), _VALID["antigravity"](decl))
 
 
 # Returns the folder of the pinned BusyBox (Windows only: the shell of workspace commands).
@@ -475,6 +489,22 @@ def copilot() -> dict | None:
     return {"version": decl["version"], "home": home, "binary": binary}
 
 
+# Returns the declared Antigravity CLI when its binary is present and its marker equals the pin
+# (package_marker): {version, home, binary}; None otherwise (also where this platform has no pin).
+# It runs in its own sandbox (harness.subscription.antigravity_cli), not in an agent's.
+def antigravity() -> dict | None:
+    decl = declared().get("antigravity") or {}
+    if unavailable(decl):
+        return None
+    home = antigravity_home_dir(decl)
+    binary = home / decl.get("binary", "")
+    if not decl.get("version") or not decl.get("binary") or not binary.is_file():
+        return None
+    if not package_marker(decl) or _marker(home) != package_marker(decl):
+        return None
+    return {"version": decl["version"], "home": home, "binary": binary}
+
+
 # The installed file's own digest, by its identity on disk: a 250 MB binary is
 # hashed once per process, and again only when the file is replaced or changed.
 _DIGESTS: dict = {}
@@ -498,13 +528,14 @@ def file_sha256(path: Path) -> str:
     return _DIGESTS[str(path)][1]
 
 
-# Checks the installed executable of claude_code, codex or copilot against its pinned binary_sha256
+# Checks the installed executable of claude_code, codex, copilot or antigravity against its pinned binary_sha256
 # (the publisher's digest of the file itself, not of the package archive).
 # Returns: {path, sha256, expected, ok}; ok is None when no binary_sha256 is pinned. None when
 # the toolchain is not installed.
 # Errors: KeyError for another key; OSError through file_sha256.
 def verify_binary(key: str = "claude_code") -> dict | None:
-    found = {"claude_code": claude_code, "codex": codex, "copilot": copilot}[key]()
+    found = {"claude_code": claude_code, "codex": codex, "copilot": copilot,
+             "antigravity": antigravity}[key]()
     if found is None:
         return None
     expected = str((declared().get(key) or {}).get("binary_sha256") or "")
@@ -567,6 +598,7 @@ _FAMILIES = {
     "kimi_code": (_kimi_name, r"kimi-code-(\d[0-9A-Za-z.\-+]*)"),
     "claude_code": (_claude_name, r"claude-code-(\d[0-9A-Za-z.\-+]*)-{tag}"),
     "copilot": (_copilot_name, r"copilot-(\d[0-9A-Za-z.\-+]*)-{tag}"),
+    "antigravity": (_antigravity_name, r"antigravity-(\d[0-9A-Za-z.\-+]*)-{tag}"),
 }
 
 

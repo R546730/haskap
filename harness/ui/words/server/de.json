@@ -2667,5 +2667,17 @@
  "Search the web": "Im Web suchen",
  "the report's sources{#shown on the call's stage}": "die Quellen des Berichts",
  "Paused before {step}, for Haskap's change to the plan.": "Pausiert vor {step}, für Haskaps Änderung am Plan.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity ist in Haskap noch nicht für Windows gebaut",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity ist in Haskap noch nicht für macOS gebaut",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity braucht die Antigravity CLI {version} auf diesem Computer; führe ./setup.sh install antigravity aus",
+ "Antigravity sign-in": "Antigravity-Anmeldung",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Melde dich unter Einstellungen, Modelle mit Google (Antigravity) an.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Die Antigravity-Anmeldung ist abgelaufen; melde dich unter Einstellungen, Modelle & Nutzung erneut an.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Nutzt das Antigravity-Kontingent deines Google-Kontos; Haskaps Ausgabenlimit für API-Schlüssel deckt es nicht ab.",
+ "an Antigravity sign-in": "eine Antigravity-Anmeldung",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "bei Antigravity ist kein Google-Konto angemeldet. Melde dich unter Einstellungen, Modelle an",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "die Antigravity-Anmeldung ist abgelaufen. Melde dich unter Einstellungen, Modelle erneut an",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "die installierte Antigravity CLI ist nicht der festgelegte Build (ihr sha256 weicht ab); führe ./setup.sh install antigravity aus",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "diese Instanz erreicht nur lokale Platzhalter, und kein Platzhalter für Antigravity ist gesetzt",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Findet die nächstliegende bereits veröffentlichte Arbeit, sagt genau, was diese Arbeit ihr hinzufügt, und ob das die Messlatte erreicht, auf die sie zielt."
 }

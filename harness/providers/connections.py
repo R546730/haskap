@@ -63,6 +63,8 @@ WARNINGS: dict[str, str] = {
                      "automatic recharge tops that balance up from a card is not verified."),
     "copilot": N_("If paid usage past the plan is allowed for your account or organization, "
                   "GitHub bills premium requests or AI credits past the plan's allowance."),
+    "antigravity": N_("Uses your Google account's Antigravity quota; Haskap's spending limit for "
+                      "API keys does not cover it."),
 }
 
 
@@ -159,9 +161,9 @@ USAGE_PAGE_ONLY = {"chatgpt": ("ChatGPT's usage page", "https://chatgpt.com/sett
 # component (harness.ui.platform_text.install_hint).
 INSTALL = {"claude-code": "./setup.sh install claude-code", "glm-coding": "./setup.sh install claude-code",
            "chatgpt": "./setup.sh install codex", "kimi-code": "./setup.sh install kimi-code",
-           "copilot": "./setup.sh install copilot"}
+           "copilot": "./setup.sh install copilot", "antigravity": "./setup.sh install antigravity"}
 COMPONENT = {"claude-code": "claude-code", "glm-coding": "claude-code", "chatgpt": "codex",
-             "kimi-code": "kimi-code", "copilot": "copilot"}
+             "kimi-code": "kimi-code", "copilot": "copilot", "antigravity": "antigravity"}
 
 # What the Claude card's sign-in says in the native Mac app, in place of the Linux
 # terminal command for Haskap's pinned Claude Code (which the Mac app does not have).
@@ -226,6 +228,13 @@ def _installed(route_id: str) -> bool | None:
             return copilot_cli.installed() is not None
         except copilot_cli.Unavailable:
             return False
+    if route_id == "antigravity":
+        from harness.subscription import antigravity_cli
+
+        try:
+            return antigravity_cli.installed() is not None
+        except antigravity_cli.Unavailable:
+            return False
     return None
 
 
@@ -263,6 +272,11 @@ def _cli(route_id: str) -> dict | None:
 
             return {"tool": "GitHub Copilot CLI",
                     "version": str((copilot_cli.installed() or {}).get("version") or "")}
+        if route_id == "antigravity":
+            from harness.subscription import antigravity_cli
+
+            return {"tool": "Antigravity CLI",
+                    "version": str((antigravity_cli.installed() or {}).get("version") or "")}
     except Exception:  # noqa: BLE001 - a version nobody can tell is shown as unknown
         return None
     return None
@@ -375,6 +389,10 @@ def _manage_url(route_id: str) -> str:
         from harness.subscription import copilot_signin
 
         return copilot_signin.SETTINGS_URL
+    if route_id == "antigravity":
+        from harness.subscription import antigravity_signin
+
+        return antigravity_signin.USAGE_URL
     return ""
 
 
@@ -417,6 +435,14 @@ def _signin(route_id: str) -> dict | None:
         att = copilot_signin.view()
         return {"attempt": att if att.get("status") == "pending" else None,
                 "settings_url": copilot_signin.SETTINGS_URL}
+    if route_id == "antigravity":
+        # The CLI's own sign-in, which the person runs in a terminal (Google's page and its code
+        # are theirs and the CLI's alone), and the terms it is used under.
+        from harness.subscription import antigravity_cli, antigravity_signin
+
+        return {"terminal": antigravity_signin.terminal_command(),
+                "settings_url": antigravity_signin.SETTINGS_URL,
+                "terms_url": antigravity_cli.TERMS_URL}
     return None
 
 
@@ -454,6 +480,10 @@ def _lists_models(r: accounts.Route) -> bool:
         from harness.subscription import copilot_signin
 
         return copilot_signin.account() is not None
+    if r.adapter.id == "antigravity":
+        from harness.subscription import antigravity_signin
+
+        return antigravity_signin.account() is not None
     return bool(r.adapter.check_url) and r.adapter.route == providers.API
 
 

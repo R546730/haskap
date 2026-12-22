@@ -27,7 +27,7 @@ responsible for following the terms of the services you connect.
 ## Subscriptions and AI providers
 
 Haskap can use a subscription you already pay for (Claude, ChatGPT, Kimi Code, the GLM Coding Plan,
-GitHub Copilot) or an API key. In every case Haskap runs the provider's own client, as published,
+GitHub Copilot), your Google account's Antigravity quota, or an API key. In every case Haskap runs the provider's own client, as published,
 for the one person who signed in.
 
 ### What Haskap does on every subscription
@@ -35,13 +35,13 @@ for the one person who signed in.
 - **One owner.** An installation has one owner. Every sign-in and key is the owner's own. Haskap
   is not shared, resold or offered to other people.
 - **The provider's own client.** Each client (Claude Code, Codex, the Kimi Code CLI, the GitHub
-  Copilot CLI) is pinned, checked against its digest and run unmodified, with its own identity.
+  Copilot CLI, the Antigravity CLI) is pinned, checked against its digest and run unmodified, with its own identity.
   Haskap sets no false user agent, client name or header.
 - **The provider's own sign-in.** Sign-in always completes through the provider's own flow. Haskap
   never collects, relays or intermediates a password, sign-in code or session token. For Claude,
   you sign in to Claude Code in a terminal.
 - **Separate from your own setup.** Each client runs in its own sandbox with its own empty home
-  folder. Haskap never reads `~/.claude`, `~/.codex` or `~/.kimi-code`.
+  folder. Haskap never reads `~/.claude`, `~/.codex`, `~/.kimi-code` or `~/.gemini`.
 - **Limits are respected.** Haskap never rotates accounts or keys to get around a limit. When a
   provider reports a limit, the work pauses or moves to the next connection you chose. At most two
   sessions per subscription account send requests at once on one computer.
@@ -58,6 +58,7 @@ for the one person who signed in.
 | Claude subscription | Supported, with conditions | Runs the unmodified Claude Code (`claude -p`), signed in by you in a terminal. Fable models are refused on this connection because Claude Code would bill them to usage credits without asking. |
 | ChatGPT plan | Supported, with conditions | Uses OpenAI's documented Sign in with ChatGPT flow for locally hosted apps, and runs the pinned Codex app-server. Haskap never calls ChatGPT's private endpoints. |
 | GitHub Copilot | Supported, with conditions | Runs the unmodified GitHub Copilot CLI, which GitHub documents for scripts and automation. |
+| Antigravity (Google) | Supported, with conditions | Runs the unmodified Antigravity CLI over ACP, which Google's terms permit "calling it as a tool or subagent from another harness". You sign in to it in a terminal; Haskap never uses its credential, and its only way out is Google's API hosts, so its telemetry stays off. Linux only for now. |
 | Kimi Code | Open question | Runs Kimi's own CLI. Kimi's terms say subscriptions are for interactive use and do not define the term. |
 | GLM Coding Plan | Open question | Runs Claude Code, a tool Z.ai lists. The plan's terms may restrict SDK-based access. |
 | Claude sign-in through Haskap's page | Not offered | Anthropic does not allow third parties to intermediate a Claude sign-in. |
@@ -70,7 +71,10 @@ use.
 
 - Use Haskap for yourself, on your own computer or a computer only you control.
 - Do not offer a Haskap installation to other people on your subscription. Anthropic requires prior
-  approval for that, and OpenAI requires its interest form for a paid or remotely hosted app.
+  approval for that, OpenAI requires its interest form for a paid or remotely hosted app, and
+  Google's Antigravity terms forbid "sharing, pooling, or reselling individual entitlements across
+  multiple users". Haskap is for one person's own use, which is what these plans are sold for: it
+  is not a way to serve other people on a personal plan in place of paying for an API.
 - Keep use ordinary and individual. On a consumer plan, run one task at a time.
 - An API key is always an option, billed by the provider, within the spending limit you set in
   Haskap.

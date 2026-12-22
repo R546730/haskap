@@ -2664,5 +2664,17 @@
  "Search the web": "ウェブを検索する",
  "the report's sources{#shown on the call's stage}": "レポートの出典",
  "Paused before {step}, for Haskap's change to the plan.": "Haskap による計画の変更のため、{step} の前で一時停止しました。",
+ "Antigravity is not built for Windows in Haskap yet": "Haskap ではまだ Windows 向けの Antigravity は用意されていません",
+ "Antigravity is not built for macOS in Haskap yet": "Haskap ではまだ macOS 向けの Antigravity は用意されていません",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity にはこのコンピューターに Antigravity CLI {version} が必要です。./setup.sh install antigravity を実行してください",
+ "Antigravity sign-in": "Antigravity のサインイン",
+ "Sign in with Google (Antigravity) in Settings, Models.": "「設定」の「モデル」で、Google（Antigravity）でサインインしてください。",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Antigravity のサインインが終了しました。「設定」の「モデルと利用量」でもう一度サインインしてください。",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Google アカウントの Antigravity の利用枠を使います。API キー向けの Haskap の支出上限は適用されません。",
+ "an Antigravity sign-in": "Antigravity のサインイン",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "Antigravity にサインインしている Google アカウントがありません。「設定」の「モデル」でサインインしてください",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "Antigravity のサインインが終了しました。「設定」の「モデル」でもう一度サインインしてください",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "インストールされている Antigravity CLI は固定されたビルドではありません（sha256 が異なります）。./setup.sh install antigravity を実行してください",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "このインスタンスはローカルの代替にしか接続せず、Antigravity の代替が設定されていません",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "すでに発表された最も近い研究を見つけ、この研究がそれに何を加えるのかを正確に述べ、それが目指す水準に届くかどうかを判断します。"
 }

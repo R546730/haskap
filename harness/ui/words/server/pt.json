@@ -2667,5 +2667,17 @@
  "Search the web": "Pesquisar na web",
  "the report's sources{#shown on the call's stage}": "as fontes do relatório",
  "Paused before {step}, for Haskap's change to the plan.": "Pausada antes de {step}, para a mudança do Haskap no plano.",
+ "Antigravity is not built for Windows in Haskap yet": "O Antigravity ainda não está pronto para Windows no Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "O Antigravity ainda não está pronto para macOS no Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "O Antigravity precisa da CLI do Antigravity {version} neste computador; execute ./setup.sh install antigravity",
+ "Antigravity sign-in": "Login do Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Entre com o Google (Antigravity) em Configurações, Modelos.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "O login do Antigravity terminou; entre de novo em Configurações, Modelos e uso.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Usa a cota do Antigravity da sua conta Google; o limite de gastos do Haskap para chaves de API não cobre isso.",
+ "an Antigravity sign-in": "um login do Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "nenhuma conta Google está conectada ao Antigravity. Entre em Configurações, Modelos",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "o login do Antigravity terminou. Entre de novo em Configurações, Modelos",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "a CLI do Antigravity instalada não é a versão fixada (o sha256 é diferente); execute ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "esta instância só alcança substitutos locais, e nenhum substituto do Antigravity está definido",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Encontra o trabalho já publicado mais próximo, diz exatamente o que este trabalho acrescenta a ele e se isso atinge o nível a que se destina."
 }

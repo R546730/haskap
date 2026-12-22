@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ADAPTER = ROOT / "adapters" / "gascity_adapter"
 SHIM = ADAPTER / "shim"
 EIGHT = ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub", "kimi_sub", "glm_sub",
-         "copilot_sub")
+         "copilot_sub", "antigravity_sub")
 # A model of each connection (tests/entries/test_routes_by_kind.py's), and the agent Gas City
 # runs on it.
 MODELS = {"api_key": "anthropic/claude-haiku-4-5", "openrouter": "openrouter/anthropic/claude-haiku-4.5",

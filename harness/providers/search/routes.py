@@ -224,6 +224,8 @@ PAID_ROUTES = (KIMI_PLATFORM, OPENROUTER, GLM_API, OPENAI_API, ANTHROPIC_API)
 # Connections that cannot search through Haskap, and why (plain words).
 _NO_SEARCH = {
     "local": "a local model has no web search of its own",
+    # (Its web search is one of the Antigravity CLI's own tools, which Haskap keeps off.)
+    "antigravity": "Haskap does not run the Antigravity CLI's own web search",
 }
 
 

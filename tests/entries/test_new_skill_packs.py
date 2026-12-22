@@ -96,7 +96,7 @@ MACHINE_ONLY: set[str] = set()
 def test_it_works_on_every_connection(pack_id):
     m = registry.load_one(pack_id).manifest
     refused = {c: support.adapter_refusal(m, c, "local") for c in manifest.CONNECTIONS}
-    assert len(refused) == 8 and {c: w for c, w in refused.items() if w} == {}
+    assert len(refused) == len(manifest.CONNECTIONS) and {c: w for c, w in refused.items() if w} == {}
     if pack_id in MACHINE_ONLY:
         assert {(x.connection, tuple(x.compute)) for x in m.exceptions} == \
             {(c, ("machine",)) for c in manifest.CONNECTIONS}

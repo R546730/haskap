@@ -2964,5 +2964,17 @@
  "Search the web": "Искать в интернете",
  "the report's sources{#shown on the call's stage}": "источники отчёта",
  "Paused before {step}, for Haskap's change to the plan.": "Приостановлено перед шагом {step}: Haskap меняет план.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity ещё не собран для Windows в Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity ещё не собран для macOS в Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity нужен Antigravity CLI {version} на этом компьютере; выполните ./setup.sh install antigravity",
+ "Antigravity sign-in": "Вход в Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Войдите через Google (Antigravity) в «Настройках», раздел «Модели».",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Вход в Antigravity закончился; войдите снова в «Настройках», раздел «Модели и использование».",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Использует квоту Antigravity вашего аккаунта Google; лимит расходов Haskap для API-ключей на неё не распространяется.",
+ "an Antigravity sign-in": "вход в Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "ни один аккаунт Google не вошёл в Antigravity. Войдите в «Настройках», раздел «Модели»",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "вход в Antigravity закончился. Войдите снова в «Настройках», раздел «Модели»",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "установленный Antigravity CLI не совпадает с закреплённой сборкой (другой sha256); выполните ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "этот экземпляр обращается только к локальным заменам, а замена для Antigravity не задана",
  "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Находит самую близкую уже опубликованную работу, точно говорит, что эта работа к ней добавляет, и дотягивает ли это до планки, на которую она нацелена."
 }

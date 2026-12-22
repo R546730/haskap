@@ -47,7 +47,8 @@ MODELS = {"anthropic": "anthropic/claude-haiku-4-5", "openai": "openai/gpt-5.5",
           "qwen": "qwen/qwen3-coder-plus", "openrouter": OPENROUTER_MODEL,
           "local": "local/qwen3-coder:30b", "claude-code": "claude-code/claude-haiku-5-5",
           "chatgpt": "chatgpt/gpt-6-luna", "kimi-code": "kimi-code/kimi-for-coding",
-          "glm-coding": "glm-coding/glm-5.3", "copilot": "copilot/gpt-5.5"}
+          "glm-coding": "glm-coding/glm-5.3", "copilot": "copilot/gpt-5.5",
+          "antigravity": "antigravity/gemini-3.8-flash-low"}
 EXTRA_KEYS = {"GEMINI_API_KEY": "gemini-fixture-never-real-0123456789",
               "DASHSCOPE_API_KEY": "sk-dashscope-fixture-never-real-0123456789"}
 
