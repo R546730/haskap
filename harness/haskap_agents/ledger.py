@@ -210,11 +210,13 @@ def _norm(text: str) -> str:
 
 
 def _task(led: dict, ev: dict, at: float) -> bool:
+    from harness.record import saved_workflows
+
     t = ev.get("task") if isinstance(ev.get("task"), dict) else None
     new = None if t is None else {
         "version": int(t.get("version") or 0), "title": str(t.get("title") or ""),
         "goal": str(t.get("goal") or ""), "request": str(t.get("request") or "")[:600],
-        "done_when": [str(x) for x in t.get("done_when") or []][:8],
+        "done_when": [str(x) for x in t.get("done_when") or []][:saved_workflows.MAX_LINES],
         "kill_criteria": [str(x) for x in t.get("kill_criteria") or []][:8]}
     if new == led.get("task"):
         return False

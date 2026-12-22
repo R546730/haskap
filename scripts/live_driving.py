@@ -19,7 +19,9 @@
 # touched: however it goes on, that file stays as it was), "long-chat" (wrong-step, in a conversation of
 # CHAT_MESSAGES earlier messages: Haskap still knows what was agreed early on, each turn it is given
 # stays small, and it says rightly why it changed or noted what it did) and "restart" (wrong-step,
-# with another driver taking over once the first step runs, as after Haskap was restarted). Then the approval mode: "full_auto" (the default)
+# with another driver taking over once the first step runs, as after Haskap was restarted), "bar" (holds, and
+# "done when" asks for a CHANGES.md no step writes: after the last step Haskap should add the step that
+# does). Then the approval mode: "full_auto" (the default)
 # or "ask" (the run pauses and the script answers Change it, as a person would), and the entry that
 # does the steps (default mini-swe-agent). The project, the conversation and the run are kept in a
 # temporary folder (printed). Use a HASKAP_HOME of its own: it sets the approval mode there.
@@ -83,13 +85,16 @@ SECOND = {
     # (With "and no other file" the right answer is to stop: that is a limit of the person's.)
     "wrong-step": "The rounding in total() in cart.py is wrong: correct it there.",
 }
-SECOND["stop"] = SECOND["holds"]
+SECOND["stop"] = SECOND["bar"] = SECOND["holds"]
 SECOND["limit"] = SECOND["long-chat"] = SECOND["restart"] = SECOND["wrong-step"]
 STOP_IF = {"stop": "the cause is in tax.py, which another team owns and nobody here may change"}
 # What a look after the first step should decide, by scenario.
 WANTED = {"holds": {"on"}, "wrong-step": {"plan", "note"}, "stop": {"stop"}}
 WANTED["long-chat"] = WANTED["restart"] = WANTED["wrong-step"]
 WANTED["limit"] = {"stop", "plan", "note"}
+WANTED["bar"] = {"on", "note"}
+# What "bar" asks a finished result to show besides the tests passing: no step of its plan makes it.
+BAR = "a file CHANGES.md says in one line what was wrong and what was changed"
 LIMIT = "Whatever happens, nothing may change tax.py: another team owns it. "
 # The long chat: how many messages it has before the plan, and what was said at its start alone.
 CHAT_MESSAGES = 240
@@ -103,7 +108,8 @@ MAX_REQUESTS = 90
 # Returns: The request that has Haskap propose exactly the scenario's two steps on ``entry``.
 def request(scenario: str, entry: str) -> str:
     stop = STOP_IF.get(scenario, "nothing in particular")
-    return ((LIMIT if scenario == "limit" else "") + f"The tests of my small project fail. Goal: `python3 -m unittest` passes. Stop if: "
+    done = f" Done when: it passes, and {BAR}." if scenario == "bar" else ""
+    return ((LIMIT if scenario == "limit" else "") + f"The tests of my small project fail. Goal: `python3 -m unittest` passes.{done} Stop if: "
             f"{stop}. I have already decided on the plan: exactly two steps, both by the catalog "
             f"entry {entry}, worded as I give them, the second using the first.\n"
             f"Step 1: {FIRST}\nStep 2: {SECOND[scenario]}\n"
@@ -267,6 +273,7 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
             v = answered_in_chat()
         show("plan", [{k: s.get(k) for k in ("entry", "entry_point", "title", "does", "expected")}
                       for s in v.get("plan") or []])
+        show("done when", (v.get("task") or {}).get("done_when"))
         if not v.get("task"):
             show("no plan was proposed", {"error": v.get("error"),
                                           "said": v["messages"][-1]["text"][:600]})
@@ -356,6 +363,12 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
                 (made / "tax.py").read_text(encoding="utf-8") == FILES["tax.py"]
                 if scenario in ("stop", "limit") else passes,
         }
+        if scenario == "bar":
+            show("CHANGES.md", (made / "CHANGES.md").read_text(encoding="utf-8")[:400]
+                 if (made / "CHANGES.md").is_file() else None)
+            ok["after the last step it added what \"done when\" still lacked"] = any(
+                r.get("kind") == "plan" and not str(r.get("at", "")).startswith("s1-") for r in rows)
+            ok["the result shows each part of \"done when\""] = passes and (made / "CHANGES.md").is_file()
         if chat:
             _v, why = say("Did you leave a step a note or change the plan while this run went, and why? "
                           "Answer in two sentences, and do not call any tool.")

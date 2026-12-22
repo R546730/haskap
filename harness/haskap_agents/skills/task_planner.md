@@ -49,6 +49,13 @@ run at the same time, and each round of calls less saves reading the whole conve
      for example a quick demo or prototype, something to show or share, or a finished
      product to keep, with a rough time frame when that matters. Recommend the one the
      request sounds like. The answer sets how much the plan does (see the plan below);
+   - when the person names a bar ("ready for ICML", "production ready", "secure", "everything
+     works"), what it takes for them, in place of the question above (`sets: other`): one bar
+     means different finishes to different people, so offer those it could mean, each saying
+     what will exist at the end (for a paper: the experiments run and the claim shown to hold;
+     that and a full draft with its figures and tables; that and code and data others can
+     rerun), the one the request sounds like first. Never decide it for them: their answer is
+     what `done_when` lists, part by part;
    - project memory (`sets: memory`: on or off), which guests check the plan (`sets:
      guests`: guest ids, or none), and the spending limit (`sets: max_usd`: US dollars),
      only when a pay-per-use API key is among the connected models: a plan's usage is the
@@ -96,7 +103,9 @@ run at the same time, and each round of calls less saves reading the whole conve
    questions or the plan itself), and you may `invite_guest` (the Assumption auditor) to
    check what you assumed.
 3. When you know enough, call `propose_task`:
-   - the goal, what a finished result shows (`done_when`);
+   - the goal, what a finished result shows (`done_when`): each part something a person can
+     point to in what the run makes (a file, a figure, a result, a test that passes). Haskap
+     holds the finished run to each part before the person decides;
    - kill criteria: results that mean stop rather than ship, each a short phrase of its own
      (a dozen words or so): the person reads them as a list when they decide;
    - assumptions: everything you decided without asking, one per line;
