@@ -540,6 +540,9 @@ summary:hover{color:var(--ink)}
 .file .warn-note{font-size:12px}
 .file.pic{width:88px;height:88px;min-height:88px;padding:0;overflow:hidden;background:var(--panel)}
 .file.pic img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.file.pic .file-reading{width:100%;height:100%}.file.pic .file-reading .ui-arc-a{width:34px;height:34px}.file.pic .file-reading .ui-arc-b{width:24px;height:24px}
+.file .fstate.busy{display:flex;align-items:center;gap:6px}.file .fstate.busy .ui-twin-mini{width:14px;height:14px}
+.file .fstate.busy .ui-twin-mini .ui-arc-a{width:14px;height:14px}.file .fstate.busy .ui-twin-mini .ui-arc-b{width:9px;height:9px}
 .file.pic > .icon{background:var(--raised);border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .file-acks{display:flex;flex-direction:column;gap:4px}
 .file-acks .ack{display:flex;gap:6px;align-items:center;font-size:13px}
@@ -6554,9 +6557,16 @@ function drawFiles(){
     // A picture that was read: its thumbnail (the PNG Haskap's reader made of it, GET
     // /api/attachments/<id>/picture), its name and state said to a screen reader and on hover.
     const pic = r && r.kind === 'image' && r.state === 'ready';
-    const row = el('div', 'file' + (pic ? ' pic' : '') + (tone ? ' ' + tone : '')); row.id = 'file-' + id;
+    // A picture still being read: its tile, with Haskap's two turning rings in place of the words.
+    const reading = r && r.kind === 'image' && r.state === 'processing';
+    const row = el('div', 'file' + (pic || reading ? ' pic' : '') + (tone ? ' ' + tone : '')); row.id = 'file-' + id;
     row.dataset.part = 'attachment'; row.dataset.state = r ? r.state : 'uploading';
-    if (pic) {
+    if (reading) {
+      const wait = uiTwinArcs('ui-twin file-reading'); wait.removeAttribute('aria-hidden');
+      wait.setAttribute('role', 'status'); wait.setAttribute('aria-label', (r.name || '') + ' · ' + word);
+      wait.title = (r.name || '') + ' · ' + word; wait.dataset.part = 'attachment-reading';
+      row.append(wait);
+    } else if (pic) {
       const img = el('img'); filePicture(id).then(u => { if (u) img.src = u; }); img.alt = r.name || T('file');
       img.title = (r.name || '') + ' · ' + word; img.tabIndex = 0; img.dataset.part = 'attachment-thumb';
       img.onclick = () => previewFile(id);
@@ -6564,7 +6574,11 @@ function drawFiles(){
       row.append(img);
     } else {
       const name = el('span', 'fname', (r && r.name) || T('file')); name.title = (r && r.name) || '';
-      row.append(name, el('span', 'fstate', word));
+      // (Uploading or being read: the small turning rings before the words.)
+      const busy = !r || r.state === 'processing';
+      const state = el('span', 'fstate' + (busy ? ' busy' : ''), word);
+      if (busy) state.prepend(uiTwinArcs('ui-twin-mini'));
+      row.append(name, state);
       if (r && r.state !== 'processing' && r.state !== 'failed') { const pv = el('button', 'link small', T('Preview'));
         pv.onclick = () => previewFile(id); row.append(pv); }
     }
