@@ -8,7 +8,7 @@
 #   Haskap's Python exists), tests/installation/test_setup_sizes.py.
 #
 #   light   Haskap and its sandbox, the model clients (Codex, Claude Code, the Kimi Code CLI, the
-#           GitHub Copilot CLI and what they run on: Node), the catalog entries hand-picked
+#           GitHub Copilot CLI, Antigravity CLI and what they run on: Node), the catalog entries hand-picked
 #           for Light in config/install-tiers.yaml (a first taste across the catalog's shelves,
 #           each running on a model connection alone), and voice input: the speech engine with
 #           the lightest pinned model. The document readers and tool search are installed
@@ -45,8 +45,8 @@ DATA = harness_root() / "config" / "install_sizes.json"
 # is the catalog entries of the size.
 PARTS = (
     ("haskap", "Haskap and its Python environment", ()),
-    ("clients", "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI)",
-     ("node", "codex", "kimi-code", "claude-code", "copilot")),
+    ("clients", "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)",
+     ("node", "codex", "kimi-code", "claude-code", "copilot", "antigravity")),
     ("documents", "Document readers", ("documents",)),
     ("tool-search", "Tool search model", ("tool-search",)),
     ("voice", "Voice input", ("voice",)),
@@ -75,14 +75,15 @@ SUDO_COMPONENTS = ("chrome",)
 # (ruff, grpcio, google-auth, pyasn1 and pyasn1-modules) that left requirements.lock for
 # requirements-dev.lock, which only developing Haskap installs);
 # clients: Node, Codex, Claude Code (its pin 2.1.332, measured 2026-12-02), the GitHub Copilot
-# CLI (its pin 1.0.119, measured 2026-12-02) and the Kimi Code CLI.
+# CLI (its pin 1.0.119, measured 2026-12-02), the Kimi Code CLI and the Antigravity CLI (its pin
+# 1.6.1, measured 2026-12-21: du of its unpacked folder, the one program).
 COMPONENTS_MEASURED = "2026-11-22"
 # The computer whose voice wheels config/install_sizes.json counts in the Experiments' size
 # (harness.voice.speech.here()), so that the file is the same wherever it is written.
 REFERENCE = "linux-x86_64"
 PART_BYTES = {
     "haskap": 48_340_992 + 113_602_560 + (571_211_776 - 169_757_719 - 47_255_552) + 6_062_080,
-    "clients": 240_373_760 + 444_108_800 + 402_358_272 + 236_023_808 + 57_745_408,
+    "clients": 240_373_760 + 444_108_800 + 402_358_272 + 236_023_808 + 57_745_408 + 369_967_104,
     "documents": 3_428_352,
     "tool-search": 2_048_188_416,
 }

@@ -670,6 +670,27 @@ def install_copilot() -> str:
             "sha256 checked, and its binary's sha256)")
 
 
+# Installs the pinned Antigravity CLI (Google's release build for this platform, unpacked unchanged)
+# unless it is installed and its binary does not fail its pinned binary_sha256.
+# Returns: A line for the person.
+# Errors: InstallError where this platform has no pin (macOS, Windows: _require_pin), and through
+# _install_package.
+# Side effects: Installs the declared version in its own directory beside earlier versions; its
+# folder (harness.paths.antigravity_home, the sign-in) is not touched.
+def install_antigravity() -> str:
+    decl = toolchains.declared().get("antigravity") or {}
+    _require_pin("Antigravity CLI", decl)
+    found = toolchains.antigravity()
+    check = toolchains.verify_binary("antigravity") if found else None
+    if found and (check is None or check["ok"] is not False):
+        return (f"Antigravity CLI {decl['version']} is installed at {found['home']}"
+                + (" (its binary matches the pinned sha256)" if check and check["ok"] else ""))
+    dest = toolchains.install_root() / toolchains.antigravity_home_dir(decl).name
+    _install_package(decl, dest)
+    return (f"Antigravity CLI {decl['version']} installed at {dest} (sha512 and sha256 checked, "
+            "and its binary's sha256)")
+
+
 # Waits up to wait seconds until no Claude Code started from Haskap's toolchains runs.
 # Inputs: only is the directory about to be replaced (only processes of that version count),
 # or None (every Haskap Claude Code process counts).
@@ -1760,5 +1781,6 @@ INSTALLERS = {"uv": install_uv, "node": install_node, "codex": install_codex, "k
               "git": install_git, "voice": install_voice, "ffmpeg": install_ffmpeg,
               "incus": install_incus, "ansible": install_ansible,
               "tool-search": install_tool_search, "copilot": install_copilot,
+              "antigravity": install_antigravity,
               "experiments": install_experiments, "busybox": install_busybox,
               "pwsh": install_pwsh}

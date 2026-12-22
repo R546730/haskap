@@ -1823,6 +1823,43 @@ copilot:
     binary: package/copilot.exe
     binary_sha256: 36771fd2bef1a6f9c35b0019291ef86fbd39324ae3e8fda7bf55eff68069665d
     checked: "2026-12-12"        # as above, against the release's copilot-win32-arm64.zip
+# The Antigravity CLI (agy) is the runtime for Sign in with Google (Antigravity): Google's own
+# program, not open source (no licence is published with it; its use is under Google's Antigravity
+# Terms of Service, antigravity.google/terms), run unmodified, as published, in a sandbox of its own
+# outside every run's sandbox, with Haskap's tools over MCP (harness/subscription/antigravity_*).
+# The terms permit "running the unmodified Antigravity harness through its supported interfaces",
+# including "calling it as a tool or subagent from another harness" and "using the Antigravity CLI
+# in headless mode" (read 2026-12-21; docs/models/providers-policy.md). Pinned to Google's own
+# release build for each platform: the url, version and sha512 are those of Google's release
+# manifest for the platform (antigravity-cli-auto-updater-...run.app/manifests/<platform>.json, the
+# address its install script reads), checked against a download; sha256 is the archive's and
+# binary_sha256 the program's in it, taken from that download. It never updates itself
+# (AGY_CLI_DISABLE_AUTO_UPDATE): a new pin is a change here.
+antigravity:
+  version: "1.6.1"              # Google's release manifest on 2026-12-21
+  url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/linux-x64/cli_linux_x64.tar.gz
+  sha512: "MLn0a401dPayZOpFmdmO8CbjK0bgvLFgUiHY4nlpaK33q15fr+/ec3Gbyl/DzEgf3CcWBh0EY8dpYVM+PrzywA=="
+  sha256: 773d7e6bdcd48d5d522e09ffa100b56d3247a95d570f41ad72fe4ce4dd2f963b
+  binary: antigravity
+  binary_sha256: 93a2c733b736b700109b4efe9455e553fd97727d69f3dd3974cda0229b899a57
+  licence: LicenseRef-Google-Antigravity-Terms
+  licence_url: https://antigravity.google/terms
+  area: non-free
+  checked: "2026-12-21"          # sha512 against the release manifest's (linux_amd64); sha256 and binary_sha256 from that download
+  aarch64:
+    url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/linux-arm/cli_linux_arm64.tar.gz
+    sha512: "KFthBRrNHW/0XK+Dfn7IyWf9Geuq4/n0l/HhUY2Qx+7Qz/WaXSENWfUkiGVYaOQF9P70zT2cmQjNcojt91zUdA=="
+    sha256: ca5075ade756035c111c4e7a94387e28aa51d07e2eba7f3cdebd44a01ae895aa
+    binary_sha256: c32b066ef5848426612943928e3c75d1fff754600c35257762bde95b56461110
+    checked: "2026-12-21"        # as above, against the manifest's linux_arm64
+  darwin-arm64:
+    unavailable: "Antigravity is not built for macOS in Haskap yet: its sandbox there (Seatbelt) is still to be made"
+  darwin-x64:
+    unavailable: "Antigravity is not built for macOS in Haskap yet: its sandbox there (Seatbelt) is still to be made"
+  win32-x64:
+    unavailable: "Antigravity is not built for Windows in Haskap yet: its sandbox there (AppContainer) is still to be made"
+  win32-arm64:
+    unavailable: "Antigravity is not built for Windows in Haskap yet: its sandbox there (AppContainer) is still to be made"
 # Local models (harness/local_llm): a model that runs on this computer, run by Haskap. Off and
 # nothing installed until the person says "Yes, I want to use local models" in Settings, Models,
 # Local model; then they pick ONE runtime below, which Haskap installs, then download models
