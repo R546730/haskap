@@ -2666,5 +2666,17 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Seulement les outils de Haskap : lire le catalogue, chercher sur le web, interroger des assistants et donner son verdict.",
  "Search the web": "Chercher sur le web",
  "the report's sources{#shown on the call's stage}": "les sources du rapport",
- "Paused before {step}, for Haskap's change to the plan.": "En pause avant {step}, pour la modification du plan par Haskap."
+ "Paused before {step}, for Haskap's change to the plan.": "En pause avant {step}, pour la modification du plan par Haskap.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity n’est pas encore prêt pour Windows dans Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity n’est pas encore prêt pour macOS dans Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity a besoin de la CLI Antigravity {version} sur cet ordinateur ; lancez ./setup.sh install antigravity",
+ "Antigravity sign-in": "Connexion Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Connectez-vous avec Google (Antigravity) dans Réglages, Modèles.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "La connexion Antigravity a pris fin ; reconnectez-vous dans Réglages, Modèles et utilisation.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Utilise le quota Antigravity de votre compte Google ; la limite de dépenses de Haskap pour les clés d’API ne le couvre pas.",
+ "an Antigravity sign-in": "une connexion Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "aucun compte Google n’est connecté à Antigravity. Connectez-vous dans Réglages, Modèles",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "la connexion Antigravity a pris fin. Reconnectez-vous dans Réglages, Modèles",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "la CLI Antigravity installée n’est pas la version épinglée (son sha256 diffère) ; lancez ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "cette instance n’atteint que des substituts locaux, et aucun substitut d’Antigravity n’est défini"
 }

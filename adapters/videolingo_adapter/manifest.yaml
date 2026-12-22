@@ -626,6 +626,7 @@ models:
     kimi_sub: rehost
     glm_sub: rehost
     copilot_sub: rehost
+    antigravity_sub: rehost
   # Its MAI-Transcribe through OpenRouter (recognition: mai, mai: openrouter) posts to
   # openrouter.ai itself (core/asr_backend/mai_asr.py: OPENROUTER_URL): stood in for in its jail
   # and sent to Haskap's transcription route on the run's grant, whatever key it sends; paid by

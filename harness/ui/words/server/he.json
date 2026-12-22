@@ -2666,5 +2666,17 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "רק הכלים של Haskap: קריאת הקטלוג, חיפוש ברשת, שאלת עוזרים ומתן חוות הדעת שלו.",
  "Search the web": "לחפש ברשת",
  "the report's sources{#shown on the call's stage}": "המקורות של הדוח",
- "Paused before {step}, for Haskap's change to the plan.": "מושהה לפני {step}, לשינוי של Haskap בתוכנית."
+ "Paused before {step}, for Haskap's change to the plan.": "מושהה לפני {step}, לשינוי של Haskap בתוכנית.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity עדיין לא נבנה ל-Windows ב-Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity עדיין לא נבנה ל-macOS ב-Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity צריך את Antigravity CLI {version} במחשב הזה; הריצו ./setup.sh install antigravity",
+ "Antigravity sign-in": "התחברות Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "התחברו עם Google (Antigravity) בהגדרות, מודלים.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "ההתחברות ל-Antigravity הסתיימה; התחברו שוב בהגדרות, מודלים ושימוש.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "משתמש במכסת Antigravity של חשבון ה-Google שלכם; מגבלת ההוצאה של Haskap למפתחות API לא חלה על זה.",
+ "an Antigravity sign-in": "התחברות Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "אף חשבון Google לא מחובר ל-Antigravity. התחברו בהגדרות, מודלים",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "ההתחברות ל-Antigravity הסתיימה. התחברו שוב בהגדרות, מודלים",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "Antigravity CLI המותקן אינו הגרסה המוצמדת (ה-sha256 שלו שונה); הריצו ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "המופע הזה מגיע רק לתחליפים מקומיים, ולא הוגדר תחליף ל-Antigravity"
 }

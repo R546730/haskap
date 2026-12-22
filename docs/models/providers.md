@@ -20,6 +20,7 @@ another.
 | Qwen (Alibaba Cloud) | Qwen API (Model Studio, pay per use; International (Singapore) or China (Beijing)) | `DASHSCOPE_API_KEY` | Haskap's egress proxy | Experimental, no real request made yet |
 | Gemini (Google) | Gemini API (AI Studio key, pay per use) | `GEMINI_API_KEY` | Haskap's egress proxy (chat through Google's OpenAI-compatible endpoint; an entry's own Gemini client through Haskap's Gemini route) | Experimental, no real request made yet |
 | GitHub Copilot | Subscription | **Sign in with GitHub** (the CLI's own device-code sign-in) | GitHub Copilot CLI 1.0.119 | Experimental |
+| Gemini (Google) | Antigravity (your Google account's quota) | **Sign in with Google** (the CLI's own `agy login`, in a terminal) | Antigravity CLI 1.6.1 | Experimental; Linux only |
 | Local model | Your own server, or one Haskap runs for you | none, or `LOCAL_MODEL_API_KEY` when your server needs one | Haskap's egress proxy | Experimental |
 
 The Qwen API's models are the Qwen models Model Studio's own list gives for the key's
@@ -41,7 +42,7 @@ release's source ([How far it was verified](../reference/capabilities.md#how-far
 * Sign in to Haskap as the owner ([Signing in](../install/access.md#signing-in)).
   Connecting a provider is separate from that sign-in.
 * `./setup.sh` installs the runtimes of the subscription connections (Codex,
-  the Kimi Code CLI, Claude Code, the GitHub Copilot CLI). It signs in to nothing, sends no model
+  the Kimi Code CLI, Claude Code, the GitHub Copilot CLI, the Antigravity CLI). It signs in to nothing, sends no model
   request and uses no quota. A card whose runtime is missing says so and gives
   the `./setup.sh install …` command.
 * Connecting sends no model request. Haskap never tests a key or a model by
@@ -375,6 +376,26 @@ in its own configuration folder in Haskap's data folder; Haskap never reads,
 asks for or shows it. The plan, the models and the premium-request or AI-credit
 usage come from the CLI. If paid usage past the plan is allowed for your
 account or organization, GitHub bills it; the card's **Warning** says so.
+
+## Antigravity
+
+Antigravity is experimental, and Linux only for now. It runs through Google's own Antigravity CLI,
+unmodified, as `agy acp`, in a sandbox of its own whose one way out is a gate to Google's API
+hosts, with Haskap's tools only: its own tools are off, and so is its telemetry
+([Provider terms](providers-policy.md#antigravity-through-the-antigravity-cli)).
+
+1. Make sure the CLI is installed: `./setup.sh install antigravity`.
+2. On the **Gemini (Google)** card, choose **Sign in with Google** under Antigravity. The card
+   shows a command.
+3. Run it in a terminal on the computer Haskap runs on, sign in on Google's page and paste the
+   code it shows into the terminal.
+4. Choose **Check sign-in**. The card shows the models your account may use.
+
+The sign-in is the CLI's own. The CLI keeps the credential in a file in its own folder in Haskap's
+data folder; Haskap never reads, asks for or shows it. Each turn uses your Google account's
+Antigravity quota, and each new conversation also makes one small request for its title, which
+Haskap counts. Google's terms allow running the unmodified CLI from another tool, for your own
+use: one account's quota is never shared between people.
 
 ## Local model
 

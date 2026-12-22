@@ -231,7 +231,7 @@
  "Optional. Only needed to run steps in machines of their own. Install it later with sudo apt install incus.": "선택 사항. 단계를 전용 머신에서 실행할 때만 필요합니다. 나중에 sudo apt install incus로 설치하세요.",
  "Install them with this system's package manager, then check again.": "이 시스템의 패키지 관리자로 설치한 다음 다시 확인하세요.",
  "Haskap and its Python environment": "Haskap과 Python 환경",
- "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI)": "모델 클라이언트(Codex, Claude Code, Kimi Code CLI, Copilot CLI)",
+ "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)": "모델 클라이언트(Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)",
  "Voice input": "음성 입력",
  "Document readers": "문서 판독기",
  "Tool search model": "도구 검색 모델",

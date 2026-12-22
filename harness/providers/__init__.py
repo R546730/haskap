@@ -453,6 +453,18 @@ _ADAPTERS: tuple[Adapter, ...] = (
         notes=(("Runs through the pinned GitHub Copilot CLI after you sign in to GitHub in it "
                 "with a one-time code. Its own tools stay off; Haskap's tools reach it over "
                 "MCP."),)),
+    # A Google account's Antigravity plan (its free use, or a Google AI plan that includes it),
+    # through the pinned Antigravity CLI the person signs in to with Google in a terminal
+    # (harness.subscription.antigravity_signin). It serves Google's Gemini models, listed by the
+    # CLI itself (harness.providers.client_models).
+    Adapter(
+        id="antigravity", name="Antigravity", card="gemini", card_label="Sign in with Google",
+        protocols=(), base_url="",
+        usage_units="the Antigravity quota of your Google account, as Google counts it",
+        session="antigravity", toolchain="antigravity",
+        runtime_name="the Antigravity CLI",
+        notes=(("Runs through the pinned Antigravity CLI after you sign in to Google in it, in a "
+                "terminal. Its own tools stay off; Haskap's tools reach it over MCP."),)),
     # A local model (harness.providers.local_models): an OpenAI-compatible server the person
     # runs on this computer or their network (llama.cpp's server, Ollama, vLLM), set up in
     # Settings with its address and model names; its endpoint is that address, read at each

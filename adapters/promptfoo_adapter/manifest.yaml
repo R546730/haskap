@@ -539,6 +539,7 @@ models:
     kimi_sub: rehost
     glm_sub: rehost
     copilot_sub: rehost
+    antigravity_sub: rehost
   # The providers a promptfooconfig.yaml names, each kept (its eval runs the config as it is):
   # each reached through Haskap's proxy on a grant of the run, paid by the person's own key of
   # that provider (on the Claude or ChatGPT plan, Anthropic's or OpenAI's by the plan's own

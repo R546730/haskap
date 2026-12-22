@@ -91,7 +91,7 @@ CONTROLS: tuple[str, ...] = tuple(DELIVERY)
 # through Claude Code, ChatGPT through Codex, Kimi Code through its CLI, the GLM Coding
 # Plan through Claude Code, GitHub Copilot through the GitHub Copilot CLI).
 CONNECTIONS = ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub", "kimi_sub",
-               "glm_sub", "copilot_sub")
+               "glm_sub", "copilot_sub", "antigravity_sub")
 Route = Literal["proxy", "native", "rehost", "unsupported"]
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")

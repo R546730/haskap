@@ -39,7 +39,10 @@ GLM = "glm-coding"
 # A GitHub Copilot plan: the pinned GitHub Copilot CLI with its own sign-in
 # (harness.subscription.copilot_runtime).
 COPILOT = "copilot"
-PROVIDERS = ("openai", KIMI, CLAUDE, GLM, COPILOT)
+# Sign in with Google (Antigravity): the pinned Antigravity CLI with its own sign-in
+# (harness.subscription.antigravity_runtime).
+ANTIGRAVITY = "antigravity"
+PROVIDERS = ("openai", KIMI, CLAUDE, GLM, COPILOT, ANTIGRAVITY)
 # The connection (``harness.providers``) each plan provider's sessions run on:
 # the one whose Use this connection switch admits them (``Adapter.session``).
 ROUTE_OF = providers.sessions()
@@ -148,6 +151,10 @@ class Session:
             from harness.paths import copilot_home
 
             self.home = copilot_home()
+        elif provider == ANTIGRAVITY:
+            from harness.paths import antigravity_home
+
+            self.home = antigravity_home()
         else:
             self.home = codex_home() / "openai"
         self.server: codex_runtime.AppServer | None = None
@@ -399,6 +406,28 @@ class Session:
             self.server.close()
             raise PlanSessionError(classify.Failure(classify.AMBIGUOUS, str(exc))) from exc
 
+    # Starts the pinned Antigravity CLI with the Google sign-in it holds (the CLI keeps and renews
+    # it; Haskap never holds its credential).
+    # Errors: PlanSessionError for a refusal (``antigravity_signin.run_refusal``) or a start failure.
+    def _start_antigravity(self) -> None:
+        from harness.subscription import antigravity_runtime, antigravity_signin
+
+        refusal = antigravity_signin.run_refusal()
+        if refusal:
+            kind = classify.AUTH if "sign" in refusal.lower() else classify.ROLE
+            raise PlanSessionError(classify.Failure(kind, refusal))
+        self._adopt(antigravity_runtime.AntigravityRuntime(
+            instructions=self.instructions, tools_socket=self.tools_socket, on_item=self._item,
+            context=self.context))
+        try:
+            self.server.start()
+        except codex_runtime.RuntimeUnavailable as exc:
+            self.server.close()
+            raise PlanSessionError(classify.Failure(classify.ROLE, str(exc))) from exc
+        except (OSError, codex_runtime.RpcError) as exc:
+            self.server.close()
+            raise PlanSessionError(classify.Failure(classify.AMBIGUOUS, str(exc))) from exc
+
     # Starts the provider's runtime: Kimi Code, GLM, Claude, else Codex with the ChatGPT
     # access token (refused in a local-only process unless the API base is loopback, and
     # refused when the token was revoked by a Disconnect).
@@ -414,6 +443,8 @@ class Session:
             return self._start_claude()
         if self.provider == COPILOT:
             return self._start_copilot()
+        if self.provider == ANTIGRAVITY:
+            return self._start_antigravity()
         base = openai_signin.api_base()
         if local_only() and not is_loopback(base):
             raise PlanSessionError(classify.Failure(
@@ -648,6 +679,18 @@ class Session:
                     "collection": dict(result.collection or {}),
                     "context": dict(result.context or {}),
                     "runtime": dict(getattr(self.server, "boundary", {}) or {})}
+        if self.provider == ANTIGRAVITY:
+            from harness.subscription import antigravity_runtime
+
+            failure = antigravity_runtime.failure_of(result)
+            self._remember_antigravity(result, failure)
+            return {"status": result.status, "text": result.text, "usage": result.usage,
+                    "requests": result.requests, "request_usage": result.request_usage,
+                    "rate_limits": {}, "turn_id": result.turn_id, "thread_id": self.thread_id,
+                    "failure": failure.view() if failure else None,
+                    "collection": dict(result.collection or {}),
+                    "context": dict(result.context or {}),
+                    "runtime": dict(getattr(self.server, "boundary", {}) or {})}
         if self.provider == KIMI:
             from harness.subscription import kimi_runtime
 
@@ -714,6 +757,10 @@ class Session:
                 from harness.subscription import copilot_runtime
 
                 failure = copilot_runtime.failure_of(result)
+            elif self.provider == ANTIGRAVITY:
+                from harness.subscription import antigravity_runtime
+
+                failure = antigravity_runtime.failure_of(result)
             else:
                 failure = classify.classify(result.error, result.rate_limits)
             if failure is not None and failure.kind in (classify.EXHAUSTED, classify.LIMITED,
@@ -803,6 +850,24 @@ class Session:
                 if failure is not None and failure.kind == classify.AUTH:
                     copilot_signin.update_account(state="expired")
                 self._remember_refusal("copilot", failure)
+        except OSError:
+            pass
+
+    # What the Antigravity sign-in showed: Haskap's own count of the turn, a completed turn clearing
+    # its limit (and an ended sign-in), a refused sign-in kept as ended, and the refusal kept.
+    def _remember_antigravity(self, result, failure) -> None:
+        from harness.subscription import antigravity_signin
+
+        try:
+            if result.status == "completed":
+                ended = (antigravity_signin.account() or {}).get("state") == "expired"
+                antigravity_signin.update_account(
+                    limit=None, **({"state": "connected"} if ended else {}))
+                self._used("antigravity")
+            else:
+                if failure is not None and failure.kind == classify.AUTH:
+                    antigravity_signin.update_account(state="expired")
+                self._remember_refusal("antigravity", failure)
         except OSError:
             pass
 
@@ -985,6 +1050,10 @@ def _route_refusal(route: str) -> str:
         from harness.subscription import copilot_signin
 
         return copilot_signin.run_refusal() or ""
+    if route == "antigravity":
+        from harness.subscription import antigravity_signin
+
+        return antigravity_signin.run_refusal() or ""
     return ""
 
 

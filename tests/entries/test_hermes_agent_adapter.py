@@ -59,7 +59,7 @@ from tests.support.sources import assert_source
 HERE = Path(__file__).resolve().parents[2]
 HOOK = HERE / "adapters" / "_shared" / "injail" / "pretooluse_hook.py"
 EIGHT = ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub", "kimi_sub", "glm_sub",
-         "copilot_sub")
+         "copilot_sub", "antigravity_sub")
 NOTE = "HASKAP-NOTE: this repository keeps its greeting in hello.txt"
 STANDIN_TOKEN = "stand-in-telegram-token-0000"
 CODE = "open('code_ran.txt', 'w').write('ran inside the jail\\n')"
@@ -368,7 +368,7 @@ def test_it_speaks_each_connections_protocol_to_the_proxy(tmp_path):
     assert mode("local/qwen3", "local") == "chat_completions"
     for route, connection in (("claude-code", "claude_sub"), ("chatgpt", "chatgpt_sub"),
                               ("kimi-code", "kimi_sub"), ("glm-coding", "glm_sub"),
-                              ("copilot", "copilot_sub")):
+                              ("copilot", "copilot_sub"), ("antigravity", "antigravity_sub")):
         assert mode(f"{route}/some-model", connection) == "chat_completions", connection
 
 

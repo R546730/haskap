@@ -493,6 +493,7 @@ models:
     kimi_sub: rehost
     glm_sub: rehost
     copilot_sub: rehost
+    antigravity_sub: rehost
   # Its reviewer's OpenAI calls (src/aireview.py: the review phase and `agsci review`, on
   # o4-mini), through Haskap's proxy on the run's grant: the person's OpenAI key, or on the
   # ChatGPT plan the plan's own client re-hosted.

@@ -10,8 +10,8 @@
   "light": {
    "name": "Light",
    "default": false,
-   "bytes": 11751010508,
-   "needs_bytes": 13336799436,
+   "bytes": 12120977612,
+   "needs_bytes": 13706766540,
    "unknown_entries": 0,
    "parts": [
     {
@@ -21,8 +21,8 @@
     },
     {
      "id": "clients",
-     "name": "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI)",
-     "bytes": 1380610048
+     "name": "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)",
+     "bytes": 1750577152
     },
     {
      "id": "tool-search",
@@ -46,6 +46,7 @@
     "kimi-code",
     "claude-code",
     "copilot",
+    "antigravity",
     "tool-search",
     "voice"
    ],
@@ -151,8 +152,8 @@
   "medium": {
    "name": "Medium",
    "default": true,
-   "bytes": 38792949964,
-   "needs_bytes": 40727730380,
+   "bytes": 39162917068,
+   "needs_bytes": 41097697484,
    "unknown_entries": 0,
    "parts": [
     {
@@ -162,8 +163,8 @@
     },
     {
      "id": "clients",
-     "name": "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI)",
-     "bytes": 1380610048
+     "name": "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)",
+     "bytes": 1750577152
     },
     {
      "id": "documents",
@@ -192,6 +193,7 @@
     "kimi-code",
     "claude-code",
     "copilot",
+    "antigravity",
     "documents",
     "tool-search",
     "voice"
@@ -498,8 +500,8 @@
   "full": {
    "name": "Full",
    "default": false,
-   "bytes": 176322150604,
-   "needs_bytes": 186927411404,
+   "bytes": 176692117708,
+   "needs_bytes": 187297378508,
    "unknown_entries": 0,
    "parts": [
     {
@@ -509,8 +511,8 @@
     },
     {
      "id": "clients",
-     "name": "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI)",
-     "bytes": 1380610048
+     "name": "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)",
+     "bytes": 1750577152
     },
     {
      "id": "documents",
@@ -539,6 +541,7 @@
     "kimi-code",
     "claude-code",
     "copilot",
+    "antigravity",
     "documents",
     "tool-search",
     "voice"
@@ -1109,7 +1112,7 @@
    "sources": []
   }
  },
- "min_needs_bytes": 13336799436,
+ "min_needs_bytes": 13706766540,
  "experiments": {
   "id": "experiments",
   "name": "Experiments: Crews and voice calls",

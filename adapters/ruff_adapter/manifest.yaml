@@ -133,6 +133,7 @@ models:
     kimi_sub: unsupported
     glm_sub: unsupported
     copilot_sub: unsupported
+    antigravity_sub: unsupported
 network:
   models: proxy-only
   search: none

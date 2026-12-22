@@ -38,6 +38,7 @@ A request that worked is never evidence that the terms permit it.
 | Kimi Code membership key from Haskap's own client | Not used | Haskap uses Kimi Code through Kimi's own CLI. Kimi's terms do not say whether Haskap's own client may use the key. |
 | GLM Coding Plan through Claude Code | Open question | Claude Code is a listed tool, but the plan may restrict "SDK-based access" and forbids calls "from your own applications". |
 | GitHub Copilot through the GitHub Copilot CLI | Supported with conditions | GitHub documents `copilot -p` for "scripts, CI/CD pipelines, and automation workflows" and its SDK for embedding Copilot's agent "into your own applications, services, and developer tools"; the CLI's licence allows installing and running unmodified copies. |
+| Antigravity through the Antigravity CLI | Supported with conditions | Google's terms permit "running the unmodified Antigravity harness through its supported interfaces", named as wrapping it "via agent client protocol" and "calling it as a tool or subagent from another harness"; they forbid using its credentials outside its runtime, using it as "a raw model proxy", and sharing one person's entitlements. |
 
 ## What Haskap does on every subscription connection
 
@@ -384,6 +385,58 @@ Conditions: a Business or Enterprise organization's policies (models, MCP server
 exclusion) apply to the CLI as GitHub enforces them; an organization that blocks MCP servers
 other than its registry's blocks Haskap's tools.
 
+## Antigravity through the Antigravity CLI
+
+**Status: Supported with conditions.**
+
+What Haskap does:
+
+* Runs the pinned Antigravity CLI (`config/toolchains.yaml`, `antigravity`: Google's release build,
+  checked by sha512, sha256 and the program's own sha256), unmodified, as one `agy acp` process per
+  session, in a bubblewrap sandbox of its own: Haskap's folder for it as its home, writable, and
+  nothing of the person's (`~/.gemini` is never read). Its updates are off
+  (`AGY_CLI_DISABLE_AUTO_UPDATE`) and so is its telemetry (`telemetryEnabled: false`); its sandbox
+  has no network of its own, and its one way out is an allow-list gate to Google's API hosts, on
+  which Google's telemetry host is not, so telemetry cannot leave whatever its settings say.
+* Gives Haskap's tools through MCP only (in `session/new`, offered at once with
+  `_meta.antigravity.eagerMcpServers`). The role's instructions are a custom agent of the session's
+  own (`excludeDefaultComponents: true`, `tools: []`): it is the whole system prompt, and the
+  model is offered no tool of the CLI's own that acts (checked against a local stand-in model:
+  only Haskap's tools and the CLI's `list_resources`, `read_resource` and `manage_task`, which
+  nothing can start a task for). Every permission the CLI asks for is answered by Haskap: Haskap's
+  tools approved once, any other rejected; a tool of the CLI's own that ran ends the turn as a
+  broken boundary.
+* Sign-in is the CLI's own `agy login`, which the owner runs in a terminal with the command the
+  page shows: Google's page and its code are the owner's and the CLI's alone. The CLI keeps the
+  credential in a file in its own folder (`AGY_CLI_FORCE_FILE_TOKEN_STORAGE`, since no keyring
+  reaches its sandbox), which Haskap never reads, copies or sends. Haskap asks the CLI only
+  whether it is signed in (`agy login --status`) and which models it may use (`agy models`).
+* Run live on 2026-12-21 with a Google AI Pro account: the CLI listed the plan's models, a Haskap
+  agent's turn called a Haskap tool and completed in three requests (two and the title), and the
+  gate refused the CLI's telemetry (`play.googleapis.com`) and profile picture
+  (`lh3.googleusercontent.com`) hosts while its model requests went to `daily-cloudcode-pa` and
+  `aicode.googleapis.com`.
+* Bounded requests: the CLI reports each model request's tokens as it ends and asks Haskap's
+  permission before each of Haskap's tools; at the turn's grant Haskap answers that permission
+  "cancelled" and cancels the turn, so no request follows (hard, no overshoot). A new session's
+  first turn counts one more request: the title the CLI asks a small model for itself.
+
+| Category | Quote | Source (read 2026-12-21) |
+|---|---|---|
+| Permission | "However, running the unmodified Antigravity harness through its supported interfaces" is permitted, including "wrapping it with a third-party user interface (e.g., via agent client protocol)", "calling it as a tool or subagent from another harness" and "using the Antigravity CLI in headless mode". | [Google Antigravity Additional Terms of Service](https://antigravity.google/terms), section 6 |
+| Permission | "Yes, running the unmodified Antigravity CLI in headless mode (agy -p)—including calling it as a tool or subagent from another harness—is permitted under our Terms of Service." | [Antigravity FAQ](https://antigravity.google/docs/faq) |
+| Restriction | Not permitted: "using entitlements or credentials (such as OAuth tokens) directly within third-party software, tools, or services outside the official Antigravity runtime", "modifying or bypassing the Antigravity runtime", "repurposing the Antigravity harness to act as a raw model proxy for an external agent loop or inference backend", and "sharing, pooling, or reselling individual entitlements across multiple users". | Terms, section 6 |
+| Note | "Violations may result in suspension of your Antigravity access with an appeal path for re-enablement. This will have no impact on your broader Google account." | Terms, section 6 |
+| Note | "Your editor launches `agy acp` as a subprocess and talks to it with JSON-RPC over `stdin` and `stdout`." | [Antigravity CLI: ACP](https://antigravity.google/docs/cli/acp) |
+| Note | The CLI's telemetry: "By using Antigravity CLI, you agree to help improve the product by allowing Google to collect and use your Interactions data"; "You can choose to opt out at any time via your settings." Some third-party models "require logging and retention" (terms, section 5): Haskap offers only the models the CLI lists for the account, with telemetry off. | [Antigravity CLI](https://antigravity.google/docs/cli/using/), terms section 5 |
+| Note | The CLI publishes no licence; it is Google's program, used under these terms. Haskap downloads Google's own release build for each platform and never redistributes it. | [google-antigravity/antigravity-cli](https://github.com/google-antigravity/antigravity-cli) |
+
+How Haskap keeps to the restrictions: it runs the unmodified CLI through ACP, never reads or
+uses its credential, never sends a request of its own on the account (the CLI runs its own agent
+loop, with Haskap's role and tools), and is one person's installation: one owner, whose own Google
+account is signed in, never shared ([Compliance](../reference/compliance.md)). Not built on macOS
+or Windows yet (their sandboxes are still to be made).
+
 ## Catalog entries on a plan
 
 A catalog entry ([entries.md](../guides/entries.md)) uses a plan only in the ways the sections above
@@ -450,4 +503,6 @@ stays unused here, as above.
 | Does "route requests through Free, Pro, or Max plan credentials on behalf of their users" cover a self-hosted app that runs the owner's own Claude Code for the owner? | Anthropic | Usable for the owner's own use only. |
 | Does the Usage Policy line effective 12 Nov 2026 ("services that route requests through consumer subscriptions") cover a self-hosted orchestrator running the owner's own Claude Code? | Anthropic | Re-checked 2026-11-22: in force since 12 Nov 2026 with that wording. It covers "individuals using our apps (such as Claude.ai and Claude Code)" and does not address a person's own self-hosted use. The owner decides; Haskap is unchanged meanwhile. |
 | Is a paid or remotely hosted Haskap eligible for ChatGPT plan usage? | OpenAI (interest form) | Local, personal, unpaid use only. |
+| Does a run's re-hosted catalog entry, answered by turns of the owner's own Antigravity CLI with that entry's tools, count as "calling it as a tool or subagent from another harness"? | Google | Usable for the owner's own runs; stated here. |
+| Is there a limit on concurrent Antigravity sessions for one account? | Google | At most 2 requesting sessions per subscription account on this computer. |
 | What is "ordinary, individual usage" (Anthropic), and what concurrency is acceptable (Z.ai, Kimi), for unattended multi-agent runs? | Each provider | At most 2 requesting sessions per subscription account on this computer. Run one task at a time on a consumer plan. |

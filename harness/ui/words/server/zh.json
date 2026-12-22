@@ -2663,5 +2663,17 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "仅限 Haskap 的工具：阅读目录、搜索网页、询问助手以及给出评判。",
  "Search the web": "搜索网页",
  "the report's sources{#shown on the call's stage}": "报告的来源",
- "Paused before {step}, for Haskap's change to the plan.": "在 {step} 之前暂停，等待 Haskap 更改计划。"
+ "Paused before {step}, for Haskap's change to the plan.": "在 {step} 之前暂停，等待 Haskap 更改计划。",
+ "Antigravity is not built for Windows in Haskap yet": "Haskap 还没有为 Windows 构建 Antigravity",
+ "Antigravity is not built for macOS in Haskap yet": "Haskap 还没有为 macOS 构建 Antigravity",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity 需要这台电脑上有 Antigravity CLI {version}；请运行 ./setup.sh install antigravity",
+ "Antigravity sign-in": "Antigravity 登录",
+ "Sign in with Google (Antigravity) in Settings, Models.": "请在“设置”的“模型”中使用 Google（Antigravity）登录。",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Antigravity 登录已结束；请在“设置”的“模型与用量”中重新登录。",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "使用你 Google 账号的 Antigravity 配额；Haskap 针对 API 密钥的支出上限不覆盖它。",
+ "an Antigravity sign-in": "Antigravity 登录",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "没有 Google 账号登录 Antigravity。请在“设置”的“模型”中登录",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "Antigravity 登录已结束。请在“设置”的“模型”中重新登录",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "已安装的 Antigravity CLI 不是固定的构建（sha256 不同）；请运行 ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "此实例只连接本地替身，且没有设置 Antigravity 的替身"
 }

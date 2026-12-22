@@ -151,7 +151,8 @@ def test_a_record_of_its_execs_is_not_kept(mac):
                  "connections": {"api_key": "proxy", "openrouter": "proxy", "local": "proxy",
                                  "claude_sub": "rehost", "chatgpt_sub": "rehost",
                                  "kimi_sub": "rehost", "glm_sub": "rehost",
-                                 "copilot_sub": "rehost"}}}, "stand in for model hosts"),
+                                 "copilot_sub": "rehost",
+                                 "antigravity_sub": "rehost"}}}, "stand in for model hosts"),
 ])
 def test_what_a_mac_cannot_give_is_refused_before_anything_starts(mac, changes, words):
     world = mac(**changes)

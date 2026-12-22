@@ -2663,5 +2663,17 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Yalnızca Haskap'in araçları: kataloğu okumak, web'de aramak, yardımcılara sormak ve değerlendirmesini vermek.",
  "Search the web": "Web'de ara",
  "the report's sources{#shown on the call's stage}": "raporun kaynakları",
- "Paused before {step}, for Haskap's change to the plan.": "{step} öncesinde, Haskap'in plan değişikliği için duraklatıldı."
+ "Paused before {step}, for Haskap's change to the plan.": "{step} öncesinde, Haskap'in plan değişikliği için duraklatıldı.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity, Haskap'te henüz Windows için hazırlanmadı",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity, Haskap'te henüz macOS için hazırlanmadı",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity'nin bu bilgisayarda Antigravity CLI {version} sürümüne ihtiyacı var; ./setup.sh install antigravity komutunu çalıştırın",
+ "Antigravity sign-in": "Antigravity oturumu",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Ayarlar, Modeller'de Google (Antigravity) ile oturum açın.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Antigravity oturumu sona erdi; Ayarlar, Modeller ve kullanım'da yeniden oturum açın.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Google hesabınızın Antigravity kotasını kullanır; Haskap'in API anahtarları için harcama sınırı bunu kapsamaz.",
+ "an Antigravity sign-in": "bir Antigravity oturumu",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "Antigravity'de oturum açmış bir Google hesabı yok. Ayarlar, Modeller'de oturum açın",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "Antigravity oturumu sona erdi. Ayarlar, Modeller'de yeniden oturum açın",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "kurulu Antigravity CLI sabitlenen sürüm değil (sha256 değeri farklı); ./setup.sh install antigravity komutunu çalıştırın",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "bu kurulum yalnızca yerel yedeklere ulaşır ve Antigravity için bir yedek ayarlanmadı"
 }

@@ -231,7 +231,7 @@
  "Optional. Only needed to run steps in machines of their own. Install it later with sudo apt install incus.": "Tùy chọn. Chỉ cần để chạy các bước trong máy riêng. Có thể cài sau bằng sudo apt install incus.",
  "Install them with this system's package manager, then check again.": "Hãy cài chúng bằng trình quản lý gói của hệ thống này, rồi kiểm tra lại.",
  "Haskap and its Python environment": "Haskap và môi trường Python của nó",
- "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI)": "Client model (Codex, Claude Code, Kimi Code CLI, Copilot CLI)",
+ "Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)": "Client model (Codex, Claude Code, Kimi Code CLI, Copilot CLI, Antigravity CLI)",
  "Voice input": "Nhập bằng giọng nói",
  "Document readers": "Trình đọc tài liệu",
  "Tool search model": "Model tìm công cụ",
