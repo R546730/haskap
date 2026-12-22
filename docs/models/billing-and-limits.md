@@ -142,11 +142,11 @@ again** lets the next real request through
 
 Haskap never sends a request to find out whether a limit has passed or a key
 works. A key the provider refused, an ended sign-in, an expired plan or a
-connection not made is not a limit: the connection's card says what fixes it.
+connection not made is not a limit: the connection says what fixes it.
 
 ## What Haskap cannot limit
 
-* **Provider charges past a plan.** Each subscription card shows a
+* **Provider charges past a plan.** Each connected subscription shows a
   **Warning** for its provider's own way of charging past the plan. Haskap
   does not read or change these settings, and the API spending limit does not
   cover them:

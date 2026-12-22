@@ -49,7 +49,7 @@ there, report it, and carry on with the next task.
 3. **Check the sandbox.** Run `make sandbox-check` and read what it reports. It
    should end with `contained`.
 4. **Connect one model.** Sign in as the owner, then connect one provider in
-   **Settings > Models**. Note whether the card shows the account and plan.
+   **Settings > Models**. Note whether the connection shows the account and plan.
 5. **Make a small change in a throwaway repository.** Create a git repository
    for testing, with one text file. In a new conversation, ask Haskap to add a
    line to that file. Use a connection that runs a coding agent, such as Codex
