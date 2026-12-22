@@ -522,15 +522,27 @@ summary:hover{color:var(--ink)}
 .composer .send{border-color:var(--send-frame,var(--accent-fill))}
 .composer .send:hover:not(:disabled){border-color:var(--send-frame,var(--accent-hover))}
 @keyframes stop-breathe{0%,100%{transform:scale(1)}50%{transform:scale(.8)}}
-#files{display:flex;flex-direction:column;gap:6px;padding:4px 2px 2px;font-family:inherit;font-size:13.5px;margin:0}
+#files{display:flex;flex-direction:column;gap:6px;padding:4px 2px 2px;font-family:inherit;font-size:13.5px;margin:0;
+  direction:inherit;unicode-bidi:normal}  /* (the composer's files run the page's way: .files, a diff's list, is left to right) */
 #files[hidden]{display:none}
-.file{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;border:1px solid var(--line-soft);
-  border-radius:var(--r-ctl);padding:6px 8px;font-size:13.5px;background:var(--bg)}
-.file .fname{font-weight:600;overflow-wrap:anywhere}
-.file .fstate{color:var(--dim)} .file.err{border-color:var(--st-failed)} .file.err .fstate{color:var(--st-failed)}
-.file.warn{border-color:var(--st-warning)} .file .spacer{flex:1}
-.file .ack{display:flex;gap:6px;align-items:center;width:100%;font-size:13px}
-.file .icon{width:28px;min-width:28px;height:28px;min-height:28px;font-size:14px}
+/* The draft's files side by side, left to right (right to left in Arabic and Hebrew), scrolling
+   sideways when there are more than fit: a picture as its thumbnail, any other file as a card. */
+.file-strip{display:flex;flex-direction:row;gap:8px;overflow-x:auto;padding:2px 2px 4px;scroll-snap-type:x proximity}
+.file{position:relative;flex:0 0 auto;width:208px;min-height:64px;display:flex;flex-direction:column;align-items:flex-start;
+  gap:2px;border:1px solid var(--line-soft);border-radius:var(--r-box,10px);padding:8px 10px;padding-inline-end:36px;
+  font-size:13.5px;background:var(--bg);scroll-snap-align:start}
+.file .fname{font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file .fstate{color:var(--dim);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.file.err{border-color:var(--st-failed)} .file.err .fstate{color:var(--st-failed)}
+.file.warn{border-color:var(--st-warning)} .file .spacer{display:none}
+.file .link.small{font-size:12.5px;padding:0;min-height:0}
+.file > .icon{position:absolute;top:4px;inset-inline-end:4px;width:28px;min-width:28px;height:28px;min-height:28px;font-size:14px}
+.file .warn-note{font-size:12px}
+.file.pic{width:88px;height:88px;min-height:88px;padding:0;overflow:hidden;background:var(--panel)}
+.file.pic img{width:100%;height:100%;object-fit:cover;display:block;cursor:zoom-in}
+.file.pic > .icon{background:var(--raised);border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.file-acks{display:flex;flex-direction:column;gap:4px}
+.file-acks .ack{display:flex;gap:6px;align-items:center;font-size:13px}
 .sent-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .sent-files button{min-height:28px;font-size:13px}
 .composer .done{display:flex;flex-direction:column;gap:10px;font-size:14px;color:var(--dim)}
@@ -6419,7 +6431,11 @@ function previewFile(id){
   openReader(T('Extracted text'), async body => {
     const r = await api('/api/attachments/' + id);
     if (r.error) { body.append(errorBox(r)); return; }
-    if (r.kind === 'image') { body.append(el('p', null, r.name + ' · ' + fileState(r)[1]), el('p', 'dim', T('A picture has no extracted text. Haskap is sent it as an image and writes what the task needs of it; builders and reviewers are given that text, not the picture. sha256 {sha}', {sha: r.sha256}))); return; }
+    if (r.kind === 'image') {
+      // The picture itself, as Haskap's reader made it, when it was read.
+      if (r.state === 'ready') { const img = el('img', 'reader-pic'); filePicture(id).then(u => { if (u) img.src = u; }); img.alt = r.name;
+        img.style.maxWidth = '100%'; img.style.borderRadius = 'var(--r-box,10px)'; body.append(img); }
+      body.append(el('p', null, r.name + ' · ' + fileState(r)[1]), el('p', 'dim', T('A picture has no extracted text. Haskap is sent it as an image and writes what the task needs of it; builders and reviewers are given that text, not the picture. sha256 {sha}', {sha: r.sha256}))); return; }
     if (!['pdf', 'text'].includes(r.kind)) { body.append(el('p', null, r.name + ' · ' + fileState(r)[1]), el('p', 'dim', T('Haskap does not open it here. Haskap reads it with its read-only tools, each read in a confined process. sha256 {sha}', {sha: r.sha256}))); return; }
     body.append(el('p', null, r.name + ' · ' + fileState(r)[1]), el('p', 'dim', T('This is the text Haskap reads, page by page. Diagrams, complex tables and image-heavy pages may be missing or out of order; text read by OCR may contain errors. sha256 {sha}', {sha: r.sha256})));
     if (r.state === 'failed') { body.append(errorBox({error: r.error})); return; }
@@ -6443,17 +6459,41 @@ async function watchFile(id){
 // Draws the draft's attached files with their state and Remove; a file
 // with pages (or all) of its text unextracted is sent only once that is
 // acknowledged.
+// The picture of attachment id as a blob URL (GET /api/attachments/<id>/picture, sent with the
+// session as every request is), kept per attachment while the page is open; '' when there is none.
+const filePics = new Map();
+function filePicture(id){
+  if (!filePics.has(id)) filePics.set(id, apiRaw('/api/attachments/' + id + '/picture')
+    .then(r => r.ok ? r.blob() : null).then(b => b ? URL.createObjectURL(b) : '').catch(() => ''));
+  return filePics.get(id);
+}
 function drawFiles(){
   const box = $('#files'), where = whereNow(), {files, ack} = draftFiles(where);
-  // (The draft's items from the Library are chips here too: page/library_picker.js.)
+  // (The draft's items from the Library are cards in the strip too: page/library_picker.js.)
   const fromLibrary = typeof draftLibrary === 'function' ? draftLibrary(where) : [];
   box.textContent = ''; box.hidden = !files.length && !fromLibrary.length;
+  const strip = el('div', 'file-strip'); strip.dataset.part = 'attachments';
+  const acks = el('div', 'file-acks');
+  box.append(strip);
   for (const id of files) {
     const r = fileRecs.get(id), [tone, word] = fileState(r);
-    const row = el('div', 'file' + (tone ? ' ' + tone : '')); row.id = 'file-' + id; row.dataset.part = 'attachment'; row.dataset.state = r ? r.state : 'uploading';
-    row.append(el('span', 'fname', (r && r.name) || T('file')), el('span', 'fstate', word), el('span', 'spacer'));
-    if (r && r.state !== 'processing' && r.state !== 'failed') { const pv = el('button', 'link small', T('Preview'));
-      pv.onclick = () => previewFile(id); row.append(pv); }
+    // A picture that was read: its thumbnail (the PNG Haskap's reader made of it, GET
+    // /api/attachments/<id>/picture), its name and state said to a screen reader and on hover.
+    const pic = r && r.kind === 'image' && r.state === 'ready';
+    const row = el('div', 'file' + (pic ? ' pic' : '') + (tone ? ' ' + tone : '')); row.id = 'file-' + id;
+    row.dataset.part = 'attachment'; row.dataset.state = r ? r.state : 'uploading';
+    if (pic) {
+      const img = el('img'); filePicture(id).then(u => { if (u) img.src = u; }); img.alt = r.name || T('file');
+      img.title = (r.name || '') + ' · ' + word; img.tabIndex = 0; img.dataset.part = 'attachment-thumb';
+      img.onclick = () => previewFile(id);
+      img.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); previewFile(id); } };
+      row.append(img);
+    } else {
+      const name = el('span', 'fname', (r && r.name) || T('file')); name.title = (r && r.name) || '';
+      row.append(name, el('span', 'fstate', word));
+      if (r && r.state !== 'processing' && r.state !== 'failed') { const pv = el('button', 'link small', T('Preview'));
+        pv.onclick = () => previewFile(id); row.append(pv); }
+    }
     const rm = el('button', 'icon ghost', '✕'); rm.setAttribute('aria-label', r && r.name ? T('Remove {name}', {name: r.name}) : T('Remove this file'));
     rm.title = T('Remove before sending');
     // Remove: POST /api/attachments/<id>/remove (an already gone attachment counts as removed), then
@@ -6461,21 +6501,24 @@ function drawFiles(){
     rm.onclick = async () => { rm.disabled = true;
       const res = await post('/api/attachments/' + id + '/remove', {}).catch(() => ({error: T('Could not reach Haskap.')}));
       if (res.error && res.kind !== 'missing') { rm.disabled = false; row.append(el('span', 'warn-note', res.error)); return; }
-      fileRecs.delete(id); const cur = draftFiles(where); setDraftFiles(where, cur.files.filter(x => x !== id), cur.ack);
+      fileRecs.delete(id); filePicture(id).then(u => { if (u) URL.revokeObjectURL(u); }); filePics.delete(id);
+      const cur = draftFiles(where); setDraftFiles(where, cur.files.filter(x => x !== id), cur.ack);
       drawFiles(); updateComposer(); $('#input').focus(); };
     row.append(rm);
     if (r && r.state === 'partial') {
+      // (Under the strip, naming its file: a card has no room for the choice.)
       const lab = el('label', 'ack'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = ack.includes(id);
       cb.id = 'ack-' + id;
       cb.onchange = () => { const cur = draftFiles(where);
         setDraftFiles(where, cur.files, cb.checked ? [...cur.ack, id] : cur.ack.filter(a => a !== id)); updateComposer(); };
-      lab.append(cb, r.read_pages ? T('Send it; the agent is told which pages have no text')
+      lab.append(cb, el('b', null, r.name + ':'), ' ', r.read_pages ? T('Send it; the agent is told which pages have no text')
         : T('Attach it anyway; the agent gets only its name and that no text was extracted'));
-      row.append(lab);
+      acks.append(lab);
     }
-    box.append(row);
+    strip.append(row);
   }
-  if (fromLibrary.length) drawLibraryChips(box, where);
+  if (fromLibrary.length) drawLibraryChips(strip, where);
+  if (acks.childElementCount) box.append(acks);
 }
 // What may be attached (GET /api/attachments/kinds, read once): the sentence, the size limit and the
 // suffixes, which also fill the file picker's accept list.

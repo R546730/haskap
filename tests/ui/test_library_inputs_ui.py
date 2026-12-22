@@ -200,8 +200,10 @@ def test_from_library_opens_the_picker_filters_work_and_items_attach_as_chips(lw
             _media(page, scheme)
             for w, h in ((1440, 900), (390, 844)):
                 page.size(w, h)
+                # (The chips sit side by side in the draft's strip, which scrolls sideways when they
+                # do not all fit: the strip fits the page, and the page never scrolls sideways.)
                 wide = page.js("return [document.documentElement.scrollWidth, innerWidth,"
-                               " Math.max(...[...document.querySelectorAll('#files [data-part=library-chip]')].map(c => c.getBoundingClientRect().right))]")
+                               " document.querySelector('#files .file-strip').getBoundingClientRect().right]")
                 assert wide[0] <= wide[1] + 1 and wide[2] <= wide[1], (w, wide)
                 _shot(page, f"chips-{w}-{scheme}.png")
                 page.js("document.getElementById('attach').click();"

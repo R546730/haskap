@@ -531,6 +531,18 @@ def view_path(r: dict) -> str:
     return f"{VIEW_PREFIX}{r['id']}/{r['name']}"
 
 
+# Returns: The PNG Haskap's confined reader made of picture ``att_id`` (its normalised copy: decoded
+#   and written again there, never the uploaded bytes), for the page to show; None when it is not a
+#   picture that was read.
+# Errors: NoSuchAttachment for a malformed or unknown id.
+def picture(tickets_root: Path, att_id: str) -> bytes | None:
+    rec = load(tickets_root, att_id)
+    if rec.get("kind") != "image" or rec.get("state") != "ready":
+        return None
+    p = _dir(tickets_root, att_id) / NORMALISED
+    return p.read_bytes() if p.is_file() else None
+
+
 # Copies each picture in ``att_ids`` (its normalised PNG) to <dest>/<id>/picture.png, beside
 #   view_folder's copies, for an agent's read-only tools; a picture with no normalised PNG is
 #   left out.
