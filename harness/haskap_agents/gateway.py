@@ -259,7 +259,7 @@ class CodexGatewayRuntime(codex_runtime.AppServer):
         home = Path(home)
         home.mkdir(parents=True, exist_ok=True)
         super().__init__(token=token, base_url=f"http://127.0.0.1:{PORT}", home=home,
-                         workdir=codex_runtime.fresh_workdir(home),
+                         workdir=codex_runtime.fresh_workdir(home), together=True,
                          tools_socket=Path(tools_socket) if tools_socket else None)
         self.net = dict(net)
 

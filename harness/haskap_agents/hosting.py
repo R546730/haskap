@@ -176,7 +176,7 @@ def open_session(ref: str, instructions: str, tools_socket, opener=None, *, plac
     # The model as the plan's runtime names it (Kimi Code's keep their "kimi-code/" prefix).
     session, _opened = opener(provider=provider_of(route),
                               model=policy.plan_model(f"{route}/{model}"),
-                              instructions=instructions, tools_socket=tools_socket)
+                              instructions=instructions, tools_socket=tools_socket, together=True)
     return session
 
 

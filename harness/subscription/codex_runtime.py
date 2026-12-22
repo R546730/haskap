@@ -536,12 +536,17 @@ class AppServer:
     #   environment); ``base_url`` the Responses API base; ``home`` Codex's home;
     #   ``workdir`` the thread's empty working directory; ``search``, ``search_cap``,
     #   ``search_budget``, ``search_mode``, ``search_strict`` the session's web search
-    #   grant; ``context`` the call's context strategy.
+    #   grant; ``context`` the call's context strategy; ``together`` lets its model ask for
+    #   several tools at once.
     def __init__(self, *, token: str, base_url: str, home: Path, workdir: Path,
                  tools_socket: Path | None = None, on_item=None, search: bool = False,
                  search_cap: int | None = None, search_budget=None, search_mode: str = "",
-                 search_strict: bool = False, context=None):
+                 search_strict: bool = False, context=None, together: bool = False):
         self.home, self.workdir = Path(home), Path(workdir)
+        # Whether its model may ask for several tools in one reply: Codex says so only in a standard
+        # Responses request (its slimmer one, ``use_responses_lite``, sends parallel_tool_calls
+        # false), so each model is then sent as one (model_catalog's ``hosted``).
+        self.together = together
         # How the thread is kept inside the model's window
         # (harness.runtime.context_strategy.Strategy; None: Codex's own default).
         self.context = context
@@ -670,7 +675,7 @@ class AppServer:
             self.search = self.hosted = False
         self.home.mkdir(parents=True, exist_ok=True)
         self.workdir.mkdir(parents=True, exist_ok=True)
-        catalog = model_catalog(self.home, hosted=self.hosted)
+        catalog = model_catalog(self.home, hosted=self.hosted or self.together)
         # Haskap's own configuration file, so nothing else in the runtime's
         # home can add a server, a hook or a provider to what it is given.
         (self.home / "config.toml").write_text(CONFIG_TOML, encoding="utf-8")

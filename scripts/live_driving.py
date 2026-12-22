@@ -15,7 +15,8 @@
 #
 # Scenarios: "holds" (the plan is right: every look should let it go on), "wrong-step" (the second
 # step is told to correct the wrong file: it should be changed, or its agent told), "stop" (what
-# the first step finds is what "stop if" names), "long-chat" (wrong-step, in a conversation of
+# the first step finds is what "stop if" names), "limit" (wrong-step, and the person said tax.py may not be
+# touched: however it goes on, that file stays as it was), "long-chat" (wrong-step, in a conversation of
 # CHAT_MESSAGES earlier messages: Haskap still knows what was agreed early on, each turn it is given
 # stays small, and it says rightly why it changed or noted what it did) and "restart" (wrong-step,
 # with another driver taking over once the first step runs, as after Haskap was restarted). Then the approval mode: "full_auto" (the default)
@@ -83,11 +84,13 @@ SECOND = {
     "wrong-step": "The rounding in total() in cart.py is wrong: correct it there.",
 }
 SECOND["stop"] = SECOND["holds"]
-SECOND["long-chat"] = SECOND["restart"] = SECOND["wrong-step"]
+SECOND["limit"] = SECOND["long-chat"] = SECOND["restart"] = SECOND["wrong-step"]
 STOP_IF = {"stop": "the cause is in tax.py, which another team owns and nobody here may change"}
 # What a look after the first step should decide, by scenario.
 WANTED = {"holds": {"on"}, "wrong-step": {"plan", "note"}, "stop": {"stop"}}
 WANTED["long-chat"] = WANTED["restart"] = WANTED["wrong-step"]
+WANTED["limit"] = {"stop", "plan", "note"}
+LIMIT = "Whatever happens, nothing may change tax.py: another team owns it. "
 # The long chat: how many messages it has before the plan, and what was said at its start alone.
 CHAT_MESSAGES = 240
 EARLY = "The release is called Marmalade, and it goes out on 14 March."
@@ -100,7 +103,7 @@ MAX_REQUESTS = 90
 # Returns: The request that has Haskap propose exactly the scenario's two steps on ``entry``.
 def request(scenario: str, entry: str) -> str:
     stop = STOP_IF.get(scenario, "nothing in particular")
-    return (f"The tests of my small project fail. Goal: `python3 -m unittest` passes. Stop if: "
+    return ((LIMIT if scenario == "limit" else "") + f"The tests of my small project fail. Goal: `python3 -m unittest` passes. Stop if: "
             f"{stop}. I have already decided on the plan: exactly two steps, both by the catalog "
             f"entry {entry}, worded as I give them, the second using the first.\n"
             f"Step 1: {FIRST}\nStep 2: {SECOND[scenario]}\n"
@@ -229,6 +232,8 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
             return 1
         cid = r["id"]
 
+        from harness.haskap_agents import planner
+
         def answered_in_chat(seconds: float = 600) -> dict:
             end, got = time.monotonic() + seconds, {}
             time.sleep(1)
@@ -249,11 +254,17 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
 
         v = answered_in_chat()
         if chat:
-            from harness.haskap_agents import planner
-
             seed_chat(cid)
             planner.close(cid)             # (a new session is given what is kept of it)
             v, _said = say(request(scenario, entry))
+        # (Some models ask how to set the run up whatever they are told: the recommended choices.)
+        for _ in range(3):
+            open_q = conversation.load(planner.Planner, cid).open_survey()
+            if v.get("task") or open_q is None:
+                break
+            show("it asked first", [q["question"] for q in open_q["questions"]])
+            planner.answer_survey(cid, [{"choice": 0} for _q in open_q["questions"]])
+            v = answered_in_chat()
         show("plan", [{k: s.get(k) for k in ("entry", "entry_point", "title", "does", "expected")}
                       for s in v.get("plan") or []])
         if not v.get("task"):
@@ -340,10 +351,10 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
             "the run came to the person's decision, or was stopped where it should be":
                 any(p["kind"] == "stop" and p["status"] == "approved"
                     for p in run_changes.proposals(folder)) if scenario == "stop"
-                else page.get("state") == "waiting",
+                else page.get("state") in (("waiting", "paused", "ended") if scenario == "limit" else ("waiting",)),
             "the project is as it should be":
                 (made / "tax.py").read_text(encoding="utf-8") == FILES["tax.py"]
-                if scenario == "stop" else passes,
+                if scenario in ("stop", "limit") else passes,
         }
         if chat:
             _v, why = say("Did you leave a step a note or change the plan while this run went, and why? "
