@@ -268,6 +268,7 @@
  "Settings sections": "Bagian setelan",
  "Could not load this Settings section. {error}": "Tidak dapat memuat bagian Setelan ini. {error}",
  "Local model": "Model lokal",
+ "Google plan (Antigravity)": "Paket Google (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "Belum ada apa pun. Hubungkan paket atau kunci di bawah.",
  "Agent workflow connections": "Koneksi alur kerja agen",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "Semua konektor yang ada tetap tersedia di bawah. Alur kerja yang mengubah repositori masih memerlukan lapisan eksekusi native; akun Mac Anda yang terhubung dapat menjawab percakapan di halaman utama.",

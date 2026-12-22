@@ -3867,7 +3867,7 @@ const routeConnected = r => !!r.connected;
 // The short name each connection's line shows.
 const ROUTE_ROW_NAME = {'claude-code': 'Claude', chatgpt: 'ChatGPT', anthropic: 'Anthropic API', openai: 'OpenAI API',
   openrouter: 'OpenRouter', 'kimi-code': 'Kimi Code', kimi: 'Kimi Platform', 'glm-coding': 'GLM Coding Plan',
-  copilot: 'GitHub Copilot', antigravity: 'Antigravity', local: T('Local model')};
+  copilot: 'GitHub Copilot', antigravity: T('Google plan (Antigravity)'), local: T('Local model')};
 const routeRowName = r => ROUTE_ROW_NAME[r.id] || r.name;
 // Draws Connected (its rows in #provider-cards) and Connect another (#provider-connect) from the
 // listing d, in place of what they showed.

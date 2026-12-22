@@ -268,6 +268,7 @@
  "Settings sections": "설정 섹션",
  "Could not load this Settings section. {error}": "이 설정 섹션을 불러올 수 없습니다. {error}",
  "Local model": "로컬 모델",
+ "Google plan (Antigravity)": "Google 플랜 (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "아직 아무것도 없습니다. 아래에서 플랜이나 키를 연결하세요.",
  "Agent workflow connections": "에이전트 워크플로 연결",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "기존 커넥터는 모두 아래에서 계속 사용할 수 있습니다. 저장소를 변경하는 워크플로에는 여전히 네이티브 실행 계층이 필요하며, 연결된 Mac 계정으로 메인 페이지의 대화에 답할 수 있습니다.",

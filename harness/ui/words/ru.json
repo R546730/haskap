@@ -283,6 +283,7 @@
  "Settings sections": "Разделы настроек",
  "Could not load this Settings section. {error}": "Не удалось загрузить этот раздел настроек. {error}",
  "Local model": "Локальная модель",
+ "Google plan (Antigravity)": "Тариф Google (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "Пока ничего нет. Подключите тариф или ключ ниже.",
  "Agent workflow connections": "Подключения для воркфлоу агентов",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "Все существующие коннекторы по-прежнему доступны ниже. Воркфлоу, которые меняют репозиторий, всё ещё требуют нативного слоя выполнения; подключённый аккаунт Mac может отвечать в беседах на главной странице.",

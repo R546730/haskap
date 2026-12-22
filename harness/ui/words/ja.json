@@ -268,6 +268,7 @@
  "Settings sections": "設定のセクション",
  "Could not load this Settings section. {error}": "この設定セクションを読み込めませんでした。{error}",
  "Local model": "ローカルモデル",
+ "Google plan (Antigravity)": "Google プラン (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "まだ何もありません。下でプランまたはキーを接続してください。",
  "Agent workflow connections": "エージェントワークフローの接続",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "既存のコネクタはすべて引き続き下で利用できます。リポジトリを変更するワークフローには引き続きネイティブ実行レイヤーが必要です。接続済みの Mac アカウントは、メインページで会話に回答できます。",

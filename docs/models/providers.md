@@ -385,8 +385,8 @@ hosts, with Haskap's tools only: its own tools are off, and so is its telemetry
 ([Provider terms](providers-policy.md#antigravity-through-the-antigravity-cli)).
 
 1. Make sure the CLI is installed: `./setup.sh install antigravity`.
-2. On the **Gemini (Google)** card, choose **Sign in with Google** under Antigravity. The card
-   shows a command.
+2. In **Settings**, **Models**, choose **Connect** on **Google plan (Antigravity)**, then
+   **Sign in with Google**. It shows a command.
 3. Run it in a terminal on the computer Haskap runs on, sign in on Google's page and paste the
    code it shows into the terminal.
 4. Choose **Check sign-in**. The card shows the models your account may use.

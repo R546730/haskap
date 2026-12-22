@@ -268,6 +268,7 @@
  "Settings sections": "חלקי ההגדרות",
  "Could not load this Settings section. {error}": "לא ניתן היה לטעון את החלק הזה של ההגדרות. {error}",
  "Local model": "מודל מקומי",
+ "Google plan (Antigravity)": "תוכנית Google (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "עדיין אין כלום. חברו תוכנית או מפתח למטה.",
  "Agent workflow connections": "חיבורים של תהליכי עבודה של סוכנים",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "כל המחברים הקיימים נשארים זמינים למטה. תהליכי עבודה שמשנים מאגר עדיין דורשים את שכבת ההרצה המקורית; חשבון ה-Mac המחובר שלך יכול לענות לשיחות בדף הראשי.",

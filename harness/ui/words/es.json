@@ -268,6 +268,7 @@
  "Settings sections": "Secciones de Ajustes",
  "Could not load this Settings section. {error}": "No se pudo cargar esta sección de Ajustes. {error}",
  "Local model": "Modelo local",
+ "Google plan (Antigravity)": "Plan de Google (Antigravity)",
  "Nothing yet. Connect a plan or a key below.": "Aún no hay nada. Conecta un plan o una clave abajo.",
  "Agent workflow connections": "Conexiones para flujos de trabajo de agentes",
  "All existing connectors remain available below. Repository-changing workflows still require the native execution layer; your connected Mac account can answer conversations on the main page.": "Todos los conectores existentes siguen disponibles abajo. Los flujos de trabajo que cambian repositorios siguen necesitando la capa de ejecución nativa; tu cuenta de Mac conectada puede responder conversaciones en la página principal.",
