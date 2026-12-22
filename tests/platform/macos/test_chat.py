@@ -209,3 +209,40 @@ print(json.dumps({'result':'Hello from a tools-disabled fixture','is_error':Fals
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StopProcessTests(unittest.TestCase):
+    """Stopping a CLI whose process group macOS refuses to signal (EPERM): the group's only member
+    exited and is not reaped yet. It is reaped and nothing else is signalled; a CLI still running
+    when the group is refused is signalled alone."""
+
+    class Proc:
+        def __init__(self, exited: bool):
+            self.pid, self.exited, self.sent, self.waits = 4242, exited, [], 0
+
+        def poll(self):
+            return None
+
+        def wait(self, timeout=None):
+            self.waits += 1
+            if self.exited or self.sent:
+                return 0
+            raise chat.subprocess.TimeoutExpired("cli", timeout)
+
+        def send_signal(self, sig):
+            self.sent.append(sig)
+
+    def refused(self, *_a):
+        raise PermissionError(1, "Operation not permitted")
+
+    def test_an_exited_cli_whose_group_is_refused_is_only_reaped(self):
+        p = self.Proc(exited=True)
+        with patch.object(chat.os, "killpg", self.refused):
+            chat._stop_process(p)
+        self.assertEqual(p.sent, [])
+
+    def test_a_running_cli_whose_group_is_refused_is_signalled_alone(self):
+        p = self.Proc(exited=False)
+        with patch.object(chat.os, "killpg", self.refused):
+            chat._stop_process(p)
+        self.assertEqual(p.sent, [chat.signal.SIGTERM])
