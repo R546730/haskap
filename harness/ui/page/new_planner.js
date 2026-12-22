@@ -424,6 +424,28 @@ async function renderNewPlanner(id){
 // An agent asking the person first (harness.haskap_agents.acting: its Acts on its own pill is
 // off): "Critic has something to add" with Let it speak and Not now, or Haskap asking to reply to
 // the agents' points; once answered, what was answered. Returns the line.
+// Haskap's suggestion of an agent for the chat, outside Full auto (planner invite_guest): its
+// reason and Invite, which brings it in asked that (POST /invite with suggested: true); once it
+// is here, or was invited, the suggestion stays without its button.
+function npSuggest(cid, m, v, refresh){
+  const s = m.suggest || {}, d = el('div', 'np-ask'); d.dataset.part = 'np-suggest'; d.setAttribute('role', 'group');
+  d.append(el('span', 'np-ask-words', T('Haskap suggests inviting {name}', {name: s.name || ''})));
+  if (s.why) d.append(el('span', 'dim', s.why));
+  const here = (v.guests || []).some(g => g.id === s.guest)
+    || (v.suggestions || []).some(x => x.guest === s.guest && x.taken);
+  if (here) return d;
+  const go = el('button', 'small', T('Invite')); go.type = 'button'; go.dataset.part = 'np-suggest-invite';
+  go.onclick = async () => {
+    go.disabled = true;
+    const r = await post('/api/agents/c/' + cid + '/invite', {guest: s.guest, suggested: true})
+      .catch(() => ({error: T('Could not reach Haskap.')}));
+    if (r && r.error) { go.disabled = false; d.append(el('span', 'np-problem-line', r.error)); return; }
+    refresh();
+  };
+  d.append(go);
+  return d;
+}
+
 function npAsk(cid, m, refresh){
   const a = m.asks || {}, d = el('div', 'np-ask'); d.dataset.part = 'np-ask'; d.dataset.ask = a.id || '';
   d.setAttribute('role', 'group');
@@ -1639,7 +1661,8 @@ async function renderAgentConversation(cid){
         if (c.failed && !c.retried && !v.speaking) d.append(npGuestRetry(cid, c, refresh));
         d.dataset.at = String(m.at || 0); msgs.append(d); return;
       }
-      const d = m.who === 'sources' ? npSources(m, v) : m.asks ? npAsk(cid, m, refresh) : npMessage(m);
+      const d = m.who === 'sources' ? npSources(m, v) : m.asks ? npAsk(cid, m, refresh)
+        : m.who === 'system' && m.suggest ? npSuggest(cid, m, v, refresh) : npMessage(m);
       withTimeline(d, m); if (m.who === 'guest' || m.who === 'sources') npTint(d, m.guest, v);
       // What Haskap showed of its run (a deliverable in its viewer) and proposed (a change to the
       // running plan, as a card), beneath its reply (page/conversation_run.js).

@@ -2975,5 +2975,6 @@
  "no Google account is signed in to Antigravity. Sign in in Settings, Models": "ни один аккаунт Google не вошёл в Antigravity. Войдите в «Настройках», раздел «Модели»",
  "the Antigravity sign-in has ended. Sign in again in Settings, Models": "вход в Antigravity закончился. Войдите снова в «Настройках», раздел «Модели»",
  "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "установленный Antigravity CLI не совпадает с закреплённой сборкой (другой sha256); выполните ./setup.sh install antigravity",
- "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "этот экземпляр обращается только к локальным заменам, а замена для Antigravity не задана"
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "этот экземпляр обращается только к локальным заменам, а замена для Antigravity не задана",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Находит самую близкую уже опубликованную работу, точно говорит, что эта работа к ней добавляет, и дотягивает ли это до планки, на которую она нацелена."
 }

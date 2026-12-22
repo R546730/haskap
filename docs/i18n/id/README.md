@@ -54,7 +54,7 @@ sudah dipakai dan diuji banyak orang, lalu merangkainya menjadi satu pipeline ya
 dari sebuah percakapan.
 
 - **Bahas dulu sebelum apa pun berjalan.** Mulai percakapan dan @mention agen untuk menguji ide
-  terlebih dahulu: Critic, **Red team**, **Assumption auditor**, dan
+  terlebih dahulu: Critic, **Red team**, **Assumption auditor**, **Novelty analyst**, dan
   Reviewer, atau agen yang Anda buat sendiri. Tidak ada yang dimulai sampai Anda memintanya
   ([Agen](../../guides/agents.md)).
 - **Rencana yang disusun dari katalog.** Jelaskan apa yang Anda inginkan. Haskap menanyakan apa yang

@@ -1,6 +1,7 @@
 # harness/haskap_agents/driving.py
 # Purpose: Haskap drives a run live: after each step of a plan it looks
-#   at what came of it against the goal and lets the run go on, leaves the next step a note, changes
+#   at what came of it against the goal (after the last, at all the run made against each part of
+#   "done when") and lets the run go on, leaves the next step a note, changes
 #   what is left of the plan, or stops it; it also looks in on a step that has gone quiet, on
 #   one that goes on and on, and on a run at its spending limit. The approval mode decides how much it does by itself: in Full auto it
 #   changes the plan and raises the run's limits; in the others the run is paused and the person is
@@ -59,6 +60,8 @@ TEXT_CHARS = 5000
 # (Data, such as an agent's own log of its work, is told by its start alone: the rest of what it
 # did is in its commands and the change.)
 DATA_CHARS = 600
+# After the last step, what each earlier step made is shown too, this much of each.
+EARLIER_CHARS = 2000
 DIFF_LINES = 220
 DIFF_CHARS = 16_000
 LINE_CHARS = 400
@@ -118,6 +121,8 @@ def digest(folder: Path, ask: dict) -> str:
     # checks that did not pass), which the person's decision never follows.
     end = nodes.get(str(ask.get("next") or "")) or {}
     ends = end.get("type") == "end" and end.get("outcome") != "completed"
+    # The last step has ended, and went on to Haskap's checks: the whole result is judged now.
+    last = not left and not ends and ask.get("type") not in (*WORKING, "budget")
 
     def name(i: str) -> str:
         n = nodes.get(i) or {}
@@ -142,23 +147,31 @@ def digest(folder: Path, ask: dict) -> str:
             }.get(ask.get("type")) or (f"What just ended: {name(at)}. It ended "
                                        f"{ask.get('status')}, outcome {ask.get('outcome')}.")
     out.append(said)
+    if last:
+        out.append("That was the last step: what the whole run made is below. Hold it to the goal "
+                   "and to each part of \"Done when\" (After the last step).")
     if ask.get("type") not in (*WORKING, "budget") and ask.get("detail"):
         out.append("Its own words:\n" + _cut(ask["detail"], 2500))
     with contextlib.suppress(Exception):
-        for g in deliverables.of_run(folder)["groups"]:
-            if g.get("node") != at:
+        groups = deliverables.of_run(folder)["groups"]
+        # (The step that just ended first, then, after the last one, what each earlier step made.)
+        for g in sorted(groups, key=lambda g: g.get("node") != at):
+            mine = g.get("node") == at
+            if not mine and not (last and g.get("node") in trail):
                 continue
-            if g.get("said"):
+            who = "It" if mine else f"Earlier, {name(str(g.get('node')))}"
+            if g.get("said") and mine:
                 out.append("What it said it did:\n" + _cut(g["said"], 1500))
             for d in g["deliverables"]:
                 for x in ([] if d["name"] == "Code change" else d["items"][:4]):
                     p = folder / str(x.get("path") or "")
-                    made = f"It made {x.get('name')} ({d.get('kind_name') or d.get('kind')})"
+                    made = f"{who} made {x.get('name')} ({d.get('kind_name') or d.get('kind')})"
                     if not p.is_file() or p.stat().st_size > 2_000_000:
                         out.append(made)
                         continue
                     text = p.read_bytes().decode("utf-8", "replace")
-                    most = DATA_CHARS if d.get("kind") == "data" else TEXT_CHARS
+                    most = DATA_CHARS if d.get("kind") == "data" else (
+                        TEXT_CHARS if mine else EARLIER_CHARS)
                     out.append(made + ("" if "\x00" in text[:2000] else
                                        ":\n<<<\n" + _cut(text, most) + "\n>>>"))
     with contextlib.suppress(Exception):
@@ -348,7 +361,8 @@ def guide() -> str:
             "plan a good first guess, not every eventuality: make the first steps firm, say in each "
             "step's `does` what it must achieve rather than how, and mark a later step that hangs on "
             "what earlier ones find with `expected: true`. The goal, `done_when` and "
-            "`kill_criteria` are what the steps are judged by, so make them things that can be seen.\n")
+            "`kill_criteria` are what the steps are judged by, and after the last step all the run "
+            "made is held to each part of `done_when`: so make them things that can be seen.\n")
 
 
 # Returns: Whether the approval mode lets Haskap change a run by itself.
@@ -378,25 +392,6 @@ def _say(cid: str, root, run_id: str, why: str, pid: str) -> bool:
         c.add("planner", why, **({"proposals": [{"run_id": run_id, "id": pid}]} if pid else {}))
 
     return groupchat._edit(cid, root, add, wait=0.2)
-
-
-# Returns: Whether there is nothing for Haskap to judge at ``ask`` in run ``folder``: the plan's last
-#   step went well and called no model (a scan, a build), and Haskap's checks come next.
-def _nothing_to_judge(folder: Path, ask: dict) -> bool:
-    from harness.entries import registry
-    from harness.entries.manifest import calls_model
-
-    if ask.get("status") != "completed" or ask.get("outcome") not in ("completed", "passed"):
-        return False
-    wf = _workflow(folder)
-    node = next((n for n in wf.get("nodes") or [] if n["id"] == ask.get("at")), {})
-    if node.get("type") != "entry" or replan.remaining(wf, str(ask.get("next") or "")):
-        return False
-    try:
-        e = registry.ran(str(node.get("entry") or ""))
-    except ValueError:
-        return False
-    return e is not None and not calls_model(e.manifest, node.get("entry_point") or None)
 
 
 # Tells the person that run ``run_id`` of ``conv`` waits for them, ``why``.
@@ -461,9 +456,6 @@ class Driver:
             if ask is None:
                 continue
             if ask.get("n") is not None and not live_driving.claim(folder, ask["n"]):
-                continue
-            if ask.get("n") is not None and _nothing_to_judge(folder, ask):
-                live_driving.answer(folder, ask["n"], "on")
                 continue
             with self._mu:
                 self._busy.add(run_id)

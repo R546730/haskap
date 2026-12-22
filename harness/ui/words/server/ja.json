@@ -2675,5 +2675,6 @@
  "no Google account is signed in to Antigravity. Sign in in Settings, Models": "Antigravity にサインインしている Google アカウントがありません。「設定」の「モデル」でサインインしてください",
  "the Antigravity sign-in has ended. Sign in again in Settings, Models": "Antigravity のサインインが終了しました。「設定」の「モデル」でもう一度サインインしてください",
  "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "インストールされている Antigravity CLI は固定されたビルドではありません（sha256 が異なります）。./setup.sh install antigravity を実行してください",
- "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "このインスタンスはローカルの代替にしか接続せず、Antigravity の代替が設定されていません"
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "このインスタンスはローカルの代替にしか接続せず、Antigravity の代替が設定されていません",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "すでに発表された最も近い研究を見つけ、この研究がそれに何を加えるのかを正確に述べ、それが目指す水準に届くかどうかを判断します。"
 }

@@ -2678,5 +2678,6 @@
  "no Google account is signed in to Antigravity. Sign in in Settings, Models": "no hay ninguna cuenta de Google con la sesión iniciada en Antigravity. Inicia sesión en Ajustes, Modelos",
  "the Antigravity sign-in has ended. Sign in again in Settings, Models": "el inicio de sesión de Antigravity ha terminado. Vuelve a iniciar sesión en Ajustes, Modelos",
  "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "la CLI de Antigravity instalada no es la versión fijada (su sha256 es distinto); ejecuta ./setup.sh install antigravity",
- "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "esta instancia solo llega a sustitutos locales y no hay ningún sustituto de Antigravity configurado"
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "esta instancia solo llega a sustitutos locales y no hay ningún sustituto de Antigravity configurado",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Encuentra el trabajo ya publicado más cercano, dice exactamente qué le añade este trabajo y si eso alcanza el nivel al que apunta."
 }

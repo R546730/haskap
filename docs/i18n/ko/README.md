@@ -48,7 +48,7 @@
 파이프라인으로 연결합니다.
 
 - **실행하기 전에 먼저 이야기하세요.** 대화를 시작하고 에이전트를 @멘션해 아이디어부터 검증하세요: Critic, **Red team**,
-  **Assumption auditor**, Reviewer, 또는 직접 만든 에이전트. 내가 말하기 전에는 아무것도 시작되지
+  **Assumption auditor**, **Novelty analyst**, Reviewer, 또는 직접 만든 에이전트. 내가 말하기 전에는 아무것도 시작되지
   않습니다([에이전트](../../guides/agents.md)).
 - **카탈로그로 만드는 계획.** 원하는 것을 설명하세요. Haskap은 필요한 것을 묻고 112개 카탈로그 항목으로 워크플로를 제안합니다: 코딩 에이전트(OpenCode,
   Codex, OpenHands, Aider 등), 보안 스캐너(Trivy, Gitleaks, OSV-Scanner, Opengrep), 리서치·문서·미디어 도구, 스킬 팩.

@@ -471,26 +471,28 @@ def test_a_run_started_by_an_earlier_haskap_is_driven_on(tmp_path, monkeypatch):
     assert host_runs.driven(SimpleNamespace(host_runs_root=tmp_path)) == ["host-20261221-100000-aaaaaa"]
 
 
-# The last step, when it calls no model and went well, is not looked at: Haskap's checks come next.
-def test_a_last_step_that_calls_no_model_is_not_looked_at(home, monkeypatch):
+# The last step is looked at whatever it is (a scan that calls no model too): Haskap holds all the run
+#   made to each part of "done when" before its checks and the person's decision, and is shown what
+#   each earlier step made, not only the last.
+def test_after_the_last_step_all_the_run_made_is_held_to_done_when(home, monkeypatch):
     from harness.entries import manifest, registry
 
-    d = Drive(home, monkeypatch, [_decide("go_on")], [_decide("go_on")])
+    d = Drive(home, monkeypatch, [_decide("go_on")], [_decide("go_on")],
+              [_decide("go_on", "The fix and its write-up are both there.")])
     monkeypatch.setattr(registry, "ran", lambda eid: SimpleNamespace(manifest=eid))
     monkeypatch.setattr(manifest, "calls_model", lambda m, point: m != "claude-code")
-    flow = {**FLOW, "nodes": [n for n in FLOW["nodes"] if n["id"] != "s2"], "edges": [
-        {"from": "s1", "to": "s3", "when": ["completed"]}, {"from": "s1", "to": "blocked"},
-        {"from": "s3", "to": "check", "when": ["completed"]}, {"from": "s3", "to": "blocked"},
-        {"from": "check", "to": "end"}]}
-    flow["nodes"].append({"id": "check", "type": "check", "of": ["s3"], "kinds": ["files"]})
-    assert driving._nothing_to_judge(d.w.run_dir, {"at": "s3"}) is False
-    monkeypatch.setattr(driving, "_workflow", lambda folder: flow)
-    ask = {"at": "s3", "next": "check", "status": "completed", "outcome": "completed"}
-    assert driving._nothing_to_judge(d.w.run_dir, ask)
-    assert not driving._nothing_to_judge(d.w.run_dir, {**ask, "status": "failed"})
-    assert not driving._nothing_to_judge(d.w.run_dir, {**ask, "at": "s1", "next": "s3"})
-    monkeypatch.setattr(manifest, "calls_model", lambda m, point: True)
-    assert not driving._nothing_to_judge(d.w.run_dir, ask)
+    flow = {**FLOW, "edges": [*FLOW["edges"][:4],
+                              {"from": "s3", "to": "check", "when": ["completed"]},
+                              {"from": "s3", "to": "blocked"}, {"from": "check", "to": "end"}]}
+    flow["nodes"] = [*FLOW["nodes"], {"id": "check", "type": "check", "of": ["s3"], "kinds": ["files"]}]
+    d.run(flow)
+    assert d.rows() == [("s1", "on"), ("s2", "on"), ("s3", "on")]
+    first, _second, last = (m.texts[0] for m in d.made)
+    assert "That was the last step" not in first
+    assert "That was the last step" in last and 'each part of "Done when"' in last
+    assert "Earlier, s2: Write it up (researcher) made" in last and "# Report 0" in last
+    assert "## After the last step" in d.made[-1].kw["instructions"]
+    assert "Done when:" in last
 
 
 # One that ends its turn in words alone is asked once more, in the same session.

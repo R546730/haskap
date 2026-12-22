@@ -2675,5 +2675,6 @@
  "no Google account is signed in to Antigravity. Sign in in Settings, Models": "chưa có tài khoản Google nào đăng nhập vào Antigravity. Đăng nhập trong Cài đặt, Mô hình",
  "the Antigravity sign-in has ended. Sign in again in Settings, Models": "đăng nhập Antigravity đã hết hạn. Đăng nhập lại trong Cài đặt, Mô hình",
  "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "Antigravity CLI đã cài không phải bản được ghim (sha256 khác); chạy ./setup.sh install antigravity",
- "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "phiên bản này chỉ kết nối tới các bản thay thế cục bộ, và chưa đặt bản thay thế nào cho Antigravity"
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "phiên bản này chỉ kết nối tới các bản thay thế cục bộ, và chưa đặt bản thay thế nào cho Antigravity",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Tìm công trình đã công bố gần nhất, nói chính xác công trình này bổ sung gì cho nó, và liệu điều đó có đạt mức mà nó nhắm tới hay không."
 }

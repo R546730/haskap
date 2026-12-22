@@ -2678,5 +2678,6 @@
  "no Google account is signed in to Antigravity. Sign in in Settings, Models": "אף חשבון Google לא מחובר ל-Antigravity. התחברו בהגדרות, מודלים",
  "the Antigravity sign-in has ended. Sign in again in Settings, Models": "ההתחברות ל-Antigravity הסתיימה. התחברו שוב בהגדרות, מודלים",
  "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "Antigravity CLI המותקן אינו הגרסה המוצמדת (ה-sha256 שלו שונה); הריצו ./setup.sh install antigravity",
- "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "המופע הזה מגיע רק לתחליפים מקומיים, ולא הוגדר תחליף ל-Antigravity"
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "המופע הזה מגיע רק לתחליפים מקומיים, ולא הוגדר תחליף ל-Antigravity",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "מוצא את העבודה הקרובה ביותר שכבר פורסמה, אומר בדיוק מה העבודה הזו מוסיפה עליה, והאם זה עומד ברף שאליו היא מכוונת."
 }

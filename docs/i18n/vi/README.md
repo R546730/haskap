@@ -52,7 +52,7 @@ chỉ làm qua loa. Haskap giao mỗi bước cho một dự án mã nguồn m�
 chuyện.
 
 - **Bàn bạc trước khi chạy bất cứ thứ gì.** Mở một cuộc trò chuyện và @mention các agent để thử
-  thách ý tưởng trước: Critic, **Red team**, **Assumption auditor** và
+  thách ý tưởng trước: Critic, **Red team**, **Assumption auditor**, **Novelty analyst** và
   Reviewer, hoặc các agent bạn tự tạo. Không có gì bắt đầu cho đến khi bạn lên tiếng
   ([Agent](../../guides/agents.md)).
 - **Kế hoạch dựng từ danh mục.** Mô tả điều bạn muốn. Haskap hỏi những gì nó cần và đề xuất một

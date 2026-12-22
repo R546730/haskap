@@ -87,6 +87,9 @@ class Guest:
     kind: str = "critic"
     # Its area in a few words, what its skill covers (area_of): fixed, never claimed in a chat.
     area: str = ""
+    # Its role in Haskap's words, skills/guests/<brief>.md, given after the guest frame and before
+    #   its skill (frame): what it judges, where its skill is how it works. "" for none.
+    brief: str = ""
 
     # Returns: The catalog entry whose pinned SKILL.md it is given (its source; nothing of it is
     #   run), as (entry id, "skill"): what every install size installs for it is taken from here
@@ -110,6 +113,10 @@ GUESTS: dict[str, Guest] = {g.id: g for g in (
     Guest("reviewer", "Reviewer", N_("Checks the plan's claims, evidence and method the way a "
           "careful scientific reviewer would."), entry="scientific-skills",
           skill="scientific-critical-thinking", area="claims, evidence and method"),
+    Guest("novelty", "Novelty analyst", N_("Finds the closest work already published, says "
+          "exactly what this work adds to it, and whether that clears the bar it is aimed at."),
+          entry="scientific-skills", skill="paper-lookup",
+          area="novelty against prior work", brief="novelty"),
 )}
 
 _VERDICTS = ("agree", "concerns", "disagree")
@@ -376,10 +383,12 @@ def skill_text(g: Guest) -> str:
         raise AgentError(exc.why) from None
 
 
-# Returns: Haskap's short guest frame (skills/guest.md) with guest ``g``'s name in it: what its
-#   session is given before its skill, and what Agents & workflows shows as its instructions.
+# Returns: Haskap's short guest frame (skills/guest.md) with guest ``g``'s name in it, then its
+#   brief when it has one (skills/guests/<brief>.md): what its session is given before its skill,
+#   and what Agents & workflows shows as its instructions.
 def frame(g: Guest) -> str:
-    return skill("guest.md").replace("{name}", g.name)
+    said = skill("guest.md").replace("{name}", g.name)
+    return said + ("\n" + skill(f"guests/{g.brief}.md") if g.brief else "")
 
 
 # Returns: The instructions a guest's session is given: Haskap's short guest frame, then
@@ -1662,6 +1671,26 @@ def _reply(conv, names: list[str], opener, joined: bool) -> dict:
                     "first revise it with propose_task (the person applies it); then reply to "
                     "the critique in the conversation in a few sentences, saying what changed "
                     "and why.", opener)
+
+
+# The person chose Invite on Haskap's suggestion of guest ``gid`` (invite_guest outside Full auto):
+#   it comes as one Haskap invited does, asked what Haskap gave as its reason, gives its verdict
+#   and stays, and Haskap replies to it (follow_invites).
+# Returns: The view.
+# Errors: AgentError when Haskap suggested no such guest, or it is here already.
+def take_suggestion(cid: str, gid: str, *, root: Path | None = None, opener=None) -> dict:
+    conv = _load_conv(Planner, cid, root)
+    with conv.mu:
+        got = next((x for x in reversed(conv.doc.get("suggestions") or [])
+                    if x.get("guest") == gid and not x.get("taken")), None)
+        if got is None or _row(conv.doc, gid) is not None:
+            raise AgentError("that agent is here already, or Haskap did not suggest it")
+        got["taken"] = True
+        conv.doc.setdefault("invites", []).append(
+            {"guest": gid, "name": got.get("name") or gid, "why": got.get("why") or "",
+             "at": _now()})
+    conv.save()
+    return follow_invites(cid, root=root, opener=opener)
 
 
 # The agents Haskap asked in its last turn: those it invited (invite_guest: each joins, and

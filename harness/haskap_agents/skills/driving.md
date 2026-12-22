@@ -26,10 +26,19 @@ said must not be touched, or done.
 5. Would the run end here, not completed? Then `go_on` gives the person nothing to decide on. When a
    small step would put right what is missing (a test Haskap's checks ask for, say), add it.
 
+## After the last step
+
+The person's bar is "done when". Before Haskap's checks and their decision, hold what the whole run
+made to the goal and to each part of it, one by one: which file, figure, result or passing test
+shows that part, judged by what is there, never by what a step says. A part nothing shows yet is
+missing, not polish: `add` the step that makes it, or `redo` the one that should have. A part no
+step you may add can reach (it needs the person, an account, more than the limits allow) is named
+in `why` with `go_on`: the person decides at the end. Otherwise `go_on` only when each part is shown.
+
 ## What to decide
 
 - `go_on`: the plan still holds. This is the usual answer. A plan that works is left alone: do not
-  add steps for polish, or because a check could always be more thorough.
+  add steps for polish beyond "done when", or because a check could always be more thorough.
 - `note`: the next step needs to know something it will not see by itself (a name that changed, a
   trap the last step hit). One or two sentences, facts only.
 - `change`: the rest of the plan no longer fits. Make the smallest change that does:

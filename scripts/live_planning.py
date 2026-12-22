@@ -56,6 +56,30 @@ def _recipe(v, _c):
     return [s.get("entry") for s in r.get("steps") or []][-1:] == ["gitleaks"] and r.get("inputs")
 
 
+# What "bar" was offered and chose: the question whose choices are finishes, and the one taken.
+BAR: dict = {}
+# Words that mark the finish "bar" chooses: the claim shown and a full draft with its figures.
+DRAFT = ("figure", "draft")
+
+
+# Returns: The choice "bar" answers question ``q`` with: the finish that names a draft or figures
+#   when the choices are finishes of different reach (one with it, one without), else the
+#   recommended one.
+def _pick(q: dict) -> int:
+    text = [(str(o.get("label") or "") + " " + str(o.get("detail") or "")).lower()
+            for o in q.get("options") or []]
+    has = [any(w in t for w in DRAFT) for t in text]
+    if any(has) and not all(has) and not BAR:
+        BAR.update(question=q.get("question"), options=text, chose=has.index(True))
+        return has.index(True)
+    return 0
+
+
+def _bar(v, _c):
+    done = " ".join((v.get("task") or {}).get("done_when") or []).lower()
+    return bool(BAR) and any(w in done for w in DRAFT)
+
+
 # Each case: what it is started for (create's intent), what the person says, turn by turn, and whether
 #   the conversation's view and its calls [(tool, refused, answer)] are what was asked.
 CASES = {
@@ -92,6 +116,8 @@ CASES = {
                       "pages? And search the web three times, once each, for the newest release of Python, Node.js "
                       "and Go. Plan nothing.")],
                  lambda v, c: sum(n == "read_entry" for n, _r, _a in c) >= 4 and OVERLAP["most"] >= 3),
+    "bar": ("", [("Get my paper ready for ICML. It asks whether sparse attention keeps its accuracy on long "
+                  "documents; the code and the experiment scripts are in this project.")], _bar),
 }
 # The most calls that ran at the same time in the case under way.
 OVERLAP = {"now": 0, "most": 0}
@@ -131,8 +157,9 @@ def run(ref: str, name: str) -> tuple[bool, int]:
                 s = conv.open_survey()
                 if s is None:
                     break
-                v = planner.answer_survey(cid, [{"choice": 0} for _q in s["questions"]])
-            if more is None and not intent and not v.get("task") and name == "ask":
+                v = planner.answer_survey(cid, [{"choice": _pick(q) if name == "bar" else 0}
+                                                for q in s["questions"]])
+            if more is None and not intent and not v.get("task") and name in ("ask", "bar"):
                 more = "I have nothing to add." + NOW
             if more is not None:
                 v = planner.say(cid, more)
@@ -159,6 +186,9 @@ def run(ref: str, name: str) -> tuple[bool, int]:
             if x.get("by") == "person" and x.get("source") != "survey"]
     if kept:
         print("     kept of what was said:", "; ".join(kept)[:500], flush=True)
+    if name == "bar":
+        print("     asked:", json.dumps(BAR)[:1200], flush=True)
+        print("     done when:", json.dumps((v.get("task") or {}).get("done_when"))[:1200], flush=True)
     if not ok:
         print("     proposed:", json.dumps({k: v.get(k) for k in (
             "task", "plan", "alternatives", "agent", "recipe", "workflow_from", "from_workflow", "setup")},
