@@ -891,6 +891,16 @@ class UIState:
             return 404, {"error": str(exc)}
         return 200, {**rec, "pages": attachments.pages(self.tickets_root, att_id)}
 
+    # Returns: The PNG of attached picture ``att_id`` that the composer shows (attachments.picture),
+    #   or None when there is none.
+    def attachment_picture(self, att_id: str) -> bytes | None:
+        from harness.documents import attachments
+
+        try:
+            return attachments.picture(self.tickets_root, att_id)
+        except attachments.AttachmentError:
+            return None
+
     # Discards an attachment (attachments.discard).
     # Returns: (200, {"removed"}), or (409, error) when it cannot be discarded: kind "missing"
     #   when there is no such attachment (already gone), else "attachment".
@@ -2839,6 +2849,14 @@ class Handler(BaseHTTPRequestHandler):
             from harness.documents import attachments
 
             return self._json(200, attachments.kinds_view(self.state.config.attachments.limits()))
+        if path.startswith("/api/attachments/") and path.endswith("/picture"):
+            # An attached picture as the composer shows it: the PNG Haskap's confined reader
+            # wrote, never the uploaded bytes, as an image and nothing else (no script, no frame).
+            png = self.state.attachment_picture(path[len("/api/attachments/"):-len("/picture")])
+            if png is None:
+                return self._json(404, {"error": "no such picture"})
+            return self._send(200, png, "image/png", policy="default-src 'none'; sandbox",
+                              cache="private, max-age=3600")
         if path.startswith("/api/attachments/"):
             return self._json(*self.state.attachment_view(path[len("/api/attachments/"):]))
 

@@ -66,10 +66,6 @@ into one pipeline that you run from a conversation.
 - **Your own agents and workflows.** Ask Haskap to make an agent for a job you do often, or
   save a workflow you like. @mention your agents in any conversation, use them as steps, and
   export or import agents and workflows to share them.
-- **Crews.** Share a conversation with people you trust, each on their own Haskap, over an
-  end-to-end encrypted connection. Plan together, and run steps on a teammate's Haskap under
-  their own controls: several people's tools and computers working as one, for a team or a
-  hackathon ([Crews](docs/guides/crews.md)).
 - **Your models, your machines.** Use a Claude, ChatGPT, GitHub Copilot, Kimi or GLM plan, an
   API key, OpenRouter, or a local model ([Model providers](docs/models/providers.md)). Run on
   this computer, a VM on it, or another machine you add ([Machines](docs/guides/machines.md)).
@@ -97,10 +93,7 @@ Open **Haskap OSS** from your application menu. On first start it checks this co
 asks which size to install (**Light**, **Medium** or **Full**); nothing is installed until you
 choose. Then it asks you to set up the owner. To remove it: `sudo apt remove haskap-desktop`.
 
-**Light** is a first taste of the catalog: a few entries that need only a connected model.
-**Medium**, the default, adds the everyday tools of every shelf, and **Full** is every entry.
-The Haskap team picks Light and Medium by hand; a new entry ships in Full until it has been
-reviewed. See [Install sizes](docs/install/sizes.md).
+[Install sizes](docs/install/sizes.md) lists the entries in each size and the disk space each takes.
 
 ### Mac app
 
@@ -129,6 +122,23 @@ and whether Haskap is running. Details: [Getting started](docs/install/getting-s
    code Haskap emails you ([Signing in](docs/install/access.md)).
 2. Connect a model in **Settings, Models**.
 3. Describe what you want in a new conversation.
+
+## Approval modes
+
+Haskap checks what a run made before anything is kept. The approval mode decides how much it
+does without asking you. Choose it from the chip by the send button; **Ask** is the default.
+
+| | **Ask** | **Checks pass** | **Full auto** |
+|---|---|---|---|
+| Keeping what a run made | asks you | keeps it if every check passed, else asks | keeps it and tells you what the checks found |
+| Changing a run's plan while it runs | asks you | asks you | changes it and says so in the chat |
+| Raising a run's spending limit or how many times its plan may change | asks you | asks you | raises it when the rest is worth it, and says so |
+| Pushing to GitHub | asks you | asks you | asks you |
+| An action rated **Very high** risk: one that posts, pays or cannot be undone | asks you | asks you | asks you |
+
+In every mode the goal and the checks at the end stay as they are, and your daily spending cap
+for API keys holds. A new mode applies to every run whose checks finish from then on
+([How Haskap drives a run](docs/guides/workflows.md#haskap-drives-the-run)).
 
 ## Documentation
 

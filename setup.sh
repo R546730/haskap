@@ -125,7 +125,7 @@ Options (with no command):
                      installs every tool, the popular catalog entries and those Haskap's
                      own agents need.
   --experiments      also install the Experiments: Crews and voice calls in a group chat,
-                     still being shaped (docs/install/sizes.md#experiments)
+                     still being shaped (docs/guides/experiments.md)
   --restart          restart a running Haskap for this checkout when it is idle
 EOF
 }

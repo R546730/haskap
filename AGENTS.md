@@ -11,8 +11,8 @@ Follow both. Where they seem to disagree, ask the person you're working for.
 
 ## New features go under Experiments
 
-A new feature of Haskap itself ships as one of the **Experiments**
-([Install sizes: Experiments](docs/install/sizes.md#experiments)), next to Crews and voice calls.
+A new feature of Haskap itself ships as one of the
+[**Experiments**](docs/guides/experiments.md), next to Crews and voice calls.
 It stays hidden until the person installs the Experiments, and it moves out of them only when the
 Haskap team decides it is ready. Don't move one out yourself.
 
@@ -39,6 +39,6 @@ If you're not sure which one a change is, ask the person you're working for befo
 4. **They name it.** Give it its own `feature(...)` row on the Experiments card
    (`harness/ui/page/experiments.js`), its words in all 15 languages
    (`harness/ui/words/<code>.json`). Add it to `NAME` and `FEATURE` in `harness/experiments.py`
-   and to [Install sizes: Experiments](docs/install/sizes.md#experiments).
+   and to the list in [Experiments](docs/guides/experiments.md#what-they-are).
 5. **Tests check it is off by default.** Extend `tests/installation/test_experiments.py`: its
    routes refuse and the page hides it while the Experiments are off, and it works once they are on.

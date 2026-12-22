@@ -33,8 +33,111 @@ the catalog.
 **Full** is for having everything at hand, and is by far the largest. It includes entries that
 need an account, a GPU or a container to run.
 
-Each size shows its disk space before anything is installed, measured for this release
-(`config/install_sizes.json`; `./setup.sh check` shows it too).
+Each size's disk space, and the entries it holds, are [below](#disk-space).
+
+## Disk space
+
+Each size shows its disk space before anything is installed. These are the sizes measured for
+this release (`config/install_sizes.json`, written by `scripts/install_sizes.py` from each
+entry's measured size in `config/entry-sizes.json`; `./setup.sh check` shows them too). A GB
+here is 1,000,000,000 bytes.
+
+| Part | Light | Medium | Full |
+|---|---|---|---|
+| Haskap and its Python environment | 522 MB | 522 MB | 522 MB |
+| Model clients (Codex, Claude Code, Kimi Code CLI, Copilot CLI) | 1.4 GB | 1.4 GB | 1.4 GB |
+| Document readers | when a task first needs them | 3 MB | 3 MB |
+| Tool search model | 2.0 GB | 2.0 GB | 2.0 GB |
+| Voice input | 252 MB | 252 MB | 252 MB |
+| Catalog entries | 7.5 GB | 34.6 GB | 172.1 GB |
+| **In all** | **11.8 GB** | **38.8 GB** | **176.3 GB** |
+| Free space it needs to install | 13.3 GB | 40.7 GB | 186.9 GB |
+
+The free space it needs is its size, plus room for the downloads and caches of its largest
+single part or entry while that one is installed (they are removed afterwards), plus 1 GiB.
+
+## The entries in each size
+
+### Light: 16 entries, 7.5 GB
+
+| Entry | Size | |
+|---|---|---|
+| Claude Code | 402 MB | needed by Haskap's own agents |
+| Codex CLI | 583 MB | needed by Haskap's own agents |
+| Superpowers | 2 MB | |
+| Spec Kit | 60 MB | |
+| UI/UX Pro Max | 290 MB | |
+| browser-use | 129 MB | |
+| ppt-master | 380 MB | |
+| GPT Researcher | 1.2 GB | needed by Haskap's own agents |
+| PaperQA | 1.9 GB | |
+| Premortem | 1 MB | needed by Haskap's own agents |
+| PM Skills | 7 MB | |
+| Pandoc | 965 MB | |
+| gitleaks | 25 MB | |
+| Trivy | 287 MB | |
+| REA | 1.1 GB | |
+| ruff | 158 MB | |
+
+Light also fetches the pinned source alone of two skill packs Haskap's own agents are given a
+skill of: Scientific Skills (27 MB) and PM Claude Skills (20 MB). They are counted in Light's
+7.5 GB, and in Medium's.
+
+### Medium: 56 entries, 34.6 GB
+
+Medium is every Light entry, and these 40:
+
+| Entry | Size | |
+|---|---|---|
+| OpenCode | 321 MB | |
+| goose | 237 MB | |
+| Hermes Agent | 406 MB | |
+| Impeccable | 315 MB | |
+| Cloud and DevOps Skills | 12 MB | |
+| Matt Pocock Skills | 278 MB | |
+| Agent Skills by Addy Osmani | 577 MB | |
+| Modern Web Guidance | 261 MB | |
+| crewAI | 741 MB | |
+| Playwright Test | 432 MB | |
+| Kokoro TTS | 634 MB | 2.6 GB more on a computer with an NVIDIA GPU |
+| Frontend Slides | 40 MB | |
+| Slidev | 1.1 GB | |
+| Marp | 562 MB | |
+| Mermaid | 858 MB | |
+| D2 | 75 MB | |
+| Graphviz | 17 MB | |
+| Typst | 75 MB | |
+| Marketing Skills | 227 MB | |
+| claude-seo | 921 MB | |
+| Godot AI | 222 MB | |
+| Claude Code Game Studios | 540 MB | |
+| AI-Scientist-v3 | 1.2 GB | |
+| promptfoo | 2.4 GB | |
+| Docling | 3.3 GB | 7.1 GB more on a computer with an NVIDIA GPU |
+| OCRmyPDF | 623 MB | |
+| PDFMathTranslate | 2.3 GB | |
+| DuckDB | 1.7 GB | |
+| Knowledge Work | 3.4 GB | |
+| opengrep | 201 MB | |
+| Bandit | 19 MB | |
+| OSV-Scanner | 411 MB | |
+| Syft | 146 MB | |
+| Codex Security | 942 MB | |
+| Vale | 429 MB | |
+| markdownlint-cli2 | 165 MB | |
+| lychee | 27 MB | |
+| ShellCheck | 18 MB | |
+| typos | 81 MB | |
+| pr-agent | 859 MB | |
+
+An entry's GPU environments are installed only on a computer with an NVIDIA GPU, and are not
+counted in the sizes above.
+
+### Full: 112 entries, 172.1 GB
+
+Full is every catalog entry: Medium's 56 and 56 more, among them the entries that need an
+account, a GPU or a container to run. [Catalog entries](../guides/entries.md) lists them all,
+and each entry's **Install** button in the Catalog shows its size.
 
 ## Changing size later
 
@@ -46,21 +149,8 @@ needs. From source, `./setup.sh install entry:<id>` installs one entry and
 
 ## Experiments
 
-Crews (working with people you trust, each on their own Haskap: [Crews](../guides/crews.md))
-and voice calls in a group chat are Haskap's **Experiments**: still being shaped, so no size
-installs them. The install-size step of the desktop app's first start offers them with a
-checkbox, **Also install the Experiments**; from source, `./setup.sh --experiments` adds them.
-Later, **Settings > System > Experiments** installs them, or turns them off. Installing them
-downloads the voices calls speak with and the tools a call's stage draws and shows slides with
-(about 240 MB); Crews needs no download of its own.
-
-Until they are installed, and after **Turn off**, Haskap shows neither: no Crews section in
-Settings, no **Make it a crew**, no voice call button, and their routes refuse. Turning them
-off keeps what was downloaded, so turning them on again is at once.
-
-Every new feature of Haskap itself starts here, beside Crews and voice calls, and moves out
-only when the Haskap team decides it is ready. New or updated catalog entries and fixes never go
-here. [AGENTS.md](../../AGENTS.md) says how a feature is put under the Experiments.
+No size installs Haskap's Experiments (Crews and voice calls in a group chat): they are
+installed on their own, when you choose them ([Experiments](../guides/experiments.md)).
 
 ## How an entry gets into Light or Medium
 
