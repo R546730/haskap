@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.parse
 
@@ -131,6 +132,14 @@ def _msg(page, text: str, timeout: int = 30000) -> None:
             " return 1")
 
 
+# Has the page read the listing again now, as its poll does every few seconds (once a poll
+# under way has ended).
+# Returns: The card's message then.
+def _poll(page) -> str:
+    return page.js("await until(() => !polling, 15000); provPolled = 0; await poll();"
+                   " return document.getElementById('msg-claude-code')?.textContent || ''")
+
+
 # Checks at each size the Connect pop-up, the sign-in link and waiting state, the signed-in row
 # with account, plan and usage link and no code or token in the page, Claude's Help section, and
 # Sign out after confirmation.
@@ -232,12 +241,29 @@ def test_sign_in_with_claude_through_the_card_then_help_and_sign_out(claude, jou
 
 # Checks the plain messages for Cancel, an expired attempt, a refused code, a sign-in
 # Claude ended and rejected usage credits, and the card for an API key helper set in
-# Claude Code's settings, which Sign out cannot remove.
+# Claude Code's settings, which Sign out cannot remove. The page's poll reading the listing
+# while a sign-in starts slowly (as on a slow computer) or after it ended leaves the card as it is.
 def test_cancel_expiry_a_refused_code_and_an_ended_sign_in_are_said_plainly(
         claude, journey, tmp_path, monkeypatch):
     page = _open(journey, tmp_path, "desktop")
+    # The first start is held, once Claude Code has started, until the page's poll has read the
+    # listing (which then holds the attempt): the card is not drawn again under the start.
+    started, release, start = threading.Event(), threading.Event(), si.start
+
+    def held():
+        out = start()
+        started.set()
+        release.wait(60)
+        return out
+
+    monkeypatch.setattr(si, "start", held)
     try:
         page.click("#claude-connect")
+        assert started.wait(60)
+        assert "Starting Claude Code" in _poll(page)
+        assert page.js("return document.getElementById('claude-connect').disabled") is True
+        release.set()
+        monkeypatch.setattr(si, "start", start)
         page.js("await until(() => document.getElementById('claude-cancel'), 30000); return 1")
         page.click("#claude-cancel")
         _msg(page, "Sign-in cancelled.")
@@ -246,6 +272,7 @@ def test_cancel_expiry_a_refused_code_and_an_ended_sign_in_are_said_plainly(
         monkeypatch.setattr(si, "ATTEMPT_SECONDS", 3)
         page.click("#claude-connect")
         _msg(page, "The sign-in took too long. Start again.", 20000)
+        assert "The sign-in took too long" in _poll(page)
         assert page.js("return document.getElementById('claude-connect').disabled") is False
         monkeypatch.setattr(si, "ATTEMPT_SECONDS", 600)
 
@@ -313,6 +340,7 @@ def test_cancel_expiry_a_refused_code_and_an_ended_sign_in_are_said_plainly(
         assert _not_connected(page) and si.account() is None
         assert page.errors == []
     finally:
+        release.set()
         page.close()
         (cc.config_dir() / "settings.json").unlink(missing_ok=True)
         si.disconnect()
