@@ -87,10 +87,10 @@ Haskap keeps everything it owns in the data folder: `haskap-data/` in the checko
 | Symptom | Where to look |
 |---|---|
 | A model or connection shows Unavailable; the reason is beside it | [providers.md](../models/providers.md#availability) |
-| "Not included in your plan.", or the plan tier is not known | Click **Refresh** on the connection's card ([providers.md](../models/providers.md#usage-and-plan-tier)) |
-| A usage card says "not reported" or shows a stale reading | [providers.md](../models/providers.md#usage-and-plan-tier) |
-| The provider refused a key or ended a sign-in ("the credentials were refused") | Update the credentials on the connection's card, then click **Resume** ([providers.md](../models/providers.md#availability)) |
-| A runtime is missing or needs an update | Run the command the card shows, for example `./setup.sh install claude-code` |
+| "Not included in your plan.", or the plan tier is not known | Click **Refresh** on the connection in Settings > Models ([providers.md](../models/providers.md#usage-and-plan-tier)) |
+| A connection's **Usage** says "not reported" or shows a stale reading | [providers.md](../models/providers.md#usage-and-plan-tier) |
+| The provider refused a key or ended a sign-in ("the credentials were refused") | Update the credentials on the connection in Settings > Models, then click **Resume** ([providers.md](../models/providers.md#availability)) |
+| A runtime is missing or needs an update | Run the command the connection shows, for example `./setup.sh install claude-code` |
 | A model is refused for a role (for example "... needs image input"), or a connection is refused by its provider's terms | [providers.md](../models/providers.md#provider-restrictions) |
 | "... is at its usage limit; no reset time was given; retry when you are ready." | Click **Try again** when you are ready ([billing-and-limits.md](../models/billing-and-limits.md#plan-limit-pauses)) |
 | A run paused at a subscription's usage limit | [billing-and-limits.md](../models/billing-and-limits.md#plan-limit-pauses) |

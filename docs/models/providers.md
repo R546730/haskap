@@ -1,12 +1,14 @@
 # Model providers
 
 Haskap runs its agents on the models of the providers you connect in
-**Settings > Models**. Each provider has one card. A card holds one or
-two connections. Each connection has its own credential, its own billing and
-its own **Use this connection** switch, and one connection never changes
-another.
+**Settings > Models**. Each way to use a provider is its own connection, with
+its own credential, its own billing and its own **Use this connection** switch,
+and one connection never changes another. A connection not made yet is a line
+under **Connect another**: its **Connect** opens a short guide with the sign-in
+or the key field. A connected one is a line under **Connected** that opens to
+its models, usage, warnings and actions.
 
-| Card | Connection | Credential | Runs through | Status |
+| Provider | Connection | Credential | Runs through | Status |
 |---|---|---|---|---|
 | Anthropic | Anthropic API | `ANTHROPIC_API_KEY` | Haskap's egress proxy | Supported |
 | OpenRouter | API | `OPENROUTER_API_KEY` | Haskap's egress proxy | Supported, curated models |
@@ -20,7 +22,7 @@ another.
 | Qwen (Alibaba Cloud) | Qwen API (Model Studio, pay per use; International (Singapore) or China (Beijing)) | `DASHSCOPE_API_KEY` | Haskap's egress proxy | Experimental, no real request made yet |
 | Gemini (Google) | Gemini API (AI Studio key, pay per use) | `GEMINI_API_KEY` | Haskap's egress proxy (chat through Google's OpenAI-compatible endpoint; an entry's own Gemini client through Haskap's Gemini route) | Experimental, no real request made yet |
 | GitHub Copilot | Subscription | **Sign in with GitHub** (the CLI's own device-code sign-in) | GitHub Copilot CLI 1.0.119 | Experimental |
-| Gemini (Google) | Antigravity (your Google account's quota) | **Sign in with Google** (the CLI's own `agy login`, in a terminal) | Antigravity CLI 1.6.1 | Experimental; Linux only |
+| Gemini (Google) | Google plan (Antigravity): your Google account's quota | **Sign in with Google** (the CLI's own `agy login`, in a terminal) | Antigravity CLI 1.6.1 | Experimental; Linux only |
 | Local model | Your own server, or one Haskap runs for you | none, or `LOCAL_MODEL_API_KEY` when your server needs one | Haskap's egress proxy | Experimental |
 
 The Qwen API's models are the Qwen models Model Studio's own list gives for the key's
@@ -43,14 +45,14 @@ release's source ([How far it was verified](../reference/capabilities.md#how-far
   Connecting a provider is separate from that sign-in.
 * `./setup.sh` installs the runtimes of the subscription connections (Codex,
   the Kimi Code CLI, Claude Code, the GitHub Copilot CLI, the Antigravity CLI). It signs in to nothing, sends no model
-  request and uses no quota. A card whose runtime is missing says so and gives
+  request and uses no quota. A connection whose runtime is missing says so and gives
   the `./setup.sh install …` command.
 * Connecting sends no model request. Haskap never tests a key or a model by
   calling it ([Availability](#availability)).
 
 ### Keys
 
-A key typed on a card is saved in the data folder (`config/provider-keys.json`,
+A key typed in Settings > Models is saved in the data folder (`config/provider-keys.json`,
 mode 0600). Every sandbox hides that folder. Work started from the page uses
 the saved key and never an exported key. A key exported in a shell applies
 only to the `harness` commands started from that shell.
@@ -106,7 +108,7 @@ and [public model metadata](https://openrouter.ai/api/v1/models), checked 2026-1
 1. Create an API key in the Claude Console and buy credits there. On a Max or
    Team plan, Anthropic also gives monthly API credits to one linked Console
    organization; a key from that organization uses them first.
-2. On the **Anthropic** card, paste the key under **Anthropic API**.
+2. In **Settings > Models**, choose **Connect** on **Anthropic API** and paste the key.
 3. Optional: if the key is not scoped to one workspace, choose **Advanced** and
    type the **Workspace ID (optional)**.
 4. Choose **Save key**.
@@ -123,16 +125,16 @@ unmodified, on the execution computer. Haskap passes it only the command-line
 flags and environment variables Claude Code documents.
 
 1. Make sure Claude Code is installed: `./setup.sh install claude-code`.
-2. On the **Anthropic** card, under **Claude Code subscription**, choose
-   **Sign in with Claude**. The card shows a
-   command for a terminal on the execution computer, with **Copy command**.
+2. In **Settings > Models**, choose **Connect** on **Claude**, then **Sign in with Claude**.
+   It shows a command for a terminal on the execution computer, with
+   **Copy command**.
 3. Run that command in a terminal on the execution computer. It is Claude
    Code's own `claude auth login --claudeai`, with Haskap's configuration
    directory.
 4. Sign in on Anthropic's page. If the page shows a code, paste it into Claude
    Code in that terminal.
-5. On the card, choose **Check sign-in**. The card shows **Signed in as** your
-   account and plan.
+5. Choose **Check sign-in**. **Claude** moves to **Connected** and shows
+   **Signed in as** your account and plan.
 
 Haskap's page does not start the sign-in or take the code. Anthropic does not
 permit other apps to offer Claude sign-in or to collect Claude sign-in codes
@@ -147,7 +149,7 @@ of the plan. Use the Anthropic API connection for API billing.
 **Sign out** runs `claude auth logout`: Claude Code removes its sign-in and
 asks Anthropic to end it.
 
-What the card can say:
+What the connection can say:
 
 * "Claude ended the sign-in": a request was refused and Claude Code could not
   renew the sign-in. Sign in again.
@@ -162,7 +164,7 @@ the subscription (its 1M window needs usage credits).
 
 Usage credits are a setting in your Claude account. When they are on, use
 past the plan's limits is billed at API rates from a prepaid balance. The
-card's **Warning** says so; Haskap cannot change the setting
+connection's **Warning** says so; Haskap cannot change the setting
 ([What Haskap cannot limit](billing-and-limits.md#what-haskap-cannot-limit)).
 
 ## OpenAI
@@ -172,7 +174,7 @@ card's **Warning** says so; Haskap cannot change the setting
 1. Create an API key in the OpenAI platform and buy prepaid credits. OpenAI
    turns auto-reload on by default when you buy credits; turn it off if you do
    not want automatic purchases.
-2. On the **OpenAI** card, paste the key under **API**.
+2. In **Settings > Models**, choose **Connect** on **OpenAI API** and paste the key.
 3. Optional: choose **Advanced** and type the **Organization ID (optional)**
    and **Project ID (optional)**. They are needed only if you belong to
    several organizations or use a legacy user key; usage is billed to them.
@@ -189,13 +191,13 @@ The ChatGPT plan runs through Codex, OpenAI's runtime, with OpenAI's
 
 1. Make sure Codex is installed: `./setup.sh install codex`.
 2. Open Haskap in a browser **on the execution computer**.
-3. On the **OpenAI** card, choose **Continue with ChatGPT**. OpenAI's page opens
-   in a new tab.
+3. In **Settings > Models**, choose **Connect** on **ChatGPT**, then **Continue with
+   ChatGPT**. OpenAI's page opens in a new tab.
 4. Sign in there and allow ChatGPT plan usage. The first sign-in registers the
    app as **Haskap**; you can edit that name on OpenAI's page before you
    approve.
-5. Wait until the card shows the account. Haskap then reads the account's model
-   list (free, no model request).
+5. Wait until **ChatGPT** moves to **Connected** with the account. Haskap then
+   reads the account's model list (free, no model request).
 
 OpenAI returns the browser to `127.0.0.1`, so the sign-in works only from a
 browser on the execution computer. Another device shows why. After the
@@ -225,7 +227,7 @@ The Kimi Platform connection is experimental.
 
 1. Create a key on the Kimi Platform (`platform.kimi.ai`, or `platform.kimi.com`
    for China) and recharge it (at least $1).
-2. On the **Kimi** card, paste the key under **API**.
+2. In **Settings > Models**, choose **Connect** on **Kimi Platform** and paste the key.
 3. Choose the **Region** the key was made on: **International
    (platform.kimi.ai)** or **China (platform.kimi.com)**.
 4. Choose **Save key**.
@@ -234,8 +236,8 @@ Haskap sends the requests of an International key to `api.moonshot.ai/v1`
 and those of a China key to `api.moonshot.cn/v1`.
 
 The China platform bills in CNY at its own prices. Haskap's spending limits use
-the international USD prices, so they are approximate for a China key; the
-card says so when China is chosen.
+the international USD prices, so they are approximate for a China key;
+Haskap says so when China is chosen.
 
 ### Kimi Code
 
@@ -246,18 +248,19 @@ profile.
 
 1. Make sure the Kimi Code CLI and its Node are installed:
    `./setup.sh install node kimi-code`.
-2. On the **Kimi** card, choose the account's service: **kimi.ai account** or
-   **kimi.com account (China)**.
+2. In **Settings > Models**, choose **Connect** on **Kimi Code**, then the account's
+   service: **kimi.ai account** or **kimi.com account (China)**.
 3. Choose **Continue with Kimi**. Kimi's page opens and shows the same code as
-   the card.
+   Haskap.
 4. Sign in on Kimi's page and approve. This works from a browser on any device.
-5. Wait until the card shows **Signed in as** your Kimi account.
+5. Wait until **Kimi Code** moves to **Connected** with **Signed in as** your
+   Kimi account.
 
 Haskap runs its own Kimi Code CLI server (`kimi web`) on `127.0.0.1`, in a
 sandbox, with its data in the data folder (`state/kimi-code/`), not your
 `~/.kimi-code`. Before it sends anything, Haskap compares the server's version
 and served schema with the pinned 2.1.1. If they differ, nothing is signed in
-or sent, and the card says to run `./setup.sh install kimi-code`.
+or sent, and the connection says to run `./setup.sh install kimi-code`.
 
 Haskap uses Kimi Code through Kimi's own CLI, signed in with **Continue with
 Kimi**. Haskap never sends a Kimi Code membership key from its own client, and
@@ -275,7 +278,7 @@ and `kimi-for-coding-highspeed`, Kimi Code's own ids (not the Platform's). Some 
 and a recommended setup no longer proposes them.
 
 Extra Usage is a setting in your Kimi account that can charge use past the
-membership limit. The card's **Warning** says so; Haskap cannot read or change
+membership limit. The connection's **Warning** says so; Haskap cannot read or change
 the setting.
 
 ## GLM API
@@ -328,15 +331,15 @@ endpoint, as Z.ai documents it for Claude Code. Z.ai has no sign-in to run.
    Plan key from **Team Coding Plan → My Plan**. Not a **Standard** key: Z.ai
    bills a Standard key to your balance even through Claude Code, and Haskap
    cannot tell the two apart from the key.
-3. On the **GLM (Z.ai)** card, paste the key under
-   **Subscription**.
+3. In **Settings > Models**, choose **Connect** on **GLM Coding Plan** and paste the
+   key.
 4. Choose the **Region**: **International (z.ai)** or **China
    (bigmodel.cn)**. Haskap sends the requests to `api.z.ai` or
    `open.bigmodel.cn`.
 5. Choose **Save key**.
 
-Saving sends nothing. Z.ai documents no free way to check a key, so the card
-shows the key as connected until Z.ai refuses it in a request.
+Saving sends nothing. Z.ai documents no free way to check a key, so the
+connection shows as connected until Z.ai refuses the key in a request.
 
 When Z.ai answers `1113` (Insufficient balance or no resource package), the key
 works but the plan has no active package or balance for this region. Haskap
@@ -366,16 +369,16 @@ GitHub Copilot is experimental. It runs through the pinned GitHub Copilot CLI,
 unmodified, in a sandbox of its own.
 
 1. Make sure the CLI is installed: `./setup.sh install copilot`.
-2. On the **GitHub Copilot** card, choose **Sign in with GitHub**. The card
-   shows a one-time code.
+2. In **Settings > Models**, choose **Connect** on **GitHub Copilot**, then **Sign in
+   with GitHub**. It shows a one-time code.
 3. Enter it at `github.com/login/device` in any browser and approve.
-4. The card shows your plan and its models.
+4. **GitHub Copilot** moves to **Connected** with your plan and its models.
 
 The sign-in is the CLI's own device-code login. The CLI keeps the credential
 in its own configuration folder in Haskap's data folder; Haskap never reads,
 asks for or shows it. The plan, the models and the premium-request or AI-credit
 usage come from the CLI. If paid usage past the plan is allowed for your
-account or organization, GitHub bills it; the card's **Warning** says so.
+account or organization, GitHub bills it; the connection's **Warning** says so.
 
 ## Antigravity
 
@@ -389,7 +392,8 @@ hosts, with Haskap's tools only: its own tools are off, and so is its telemetry
    **Sign in with Google**. It shows a command.
 3. Run it in a terminal on the computer Haskap runs on, sign in on Google's page and paste the
    code it shows into the terminal.
-4. Choose **Check sign-in**. The card shows the models your account may use.
+4. Choose **Check sign-in**. **Google plan (Antigravity)** moves to **Connected** with the
+   models your account may use.
 
 The sign-in is the CLI's own. The CLI keeps the credential in a file in its own folder in Haskap's
 data folder; Haskap never reads, asks for or shows it. Each turn uses your Google account's
@@ -449,7 +453,7 @@ on your hardware, so the proxy adjusts these requests for it:
 * stops new requests through it in every Haskap process. A request already sent
   is not recalled, and the provider may still process and bill it.
 
-The card then shows the switch off. Turning it on again makes the connection
+The connection then shows the switch off. Turning it on again makes the connection
 eligible again; it resumes nothing and sends nothing. Saving a new key or
 signing in again does not change the switch.
 
@@ -486,12 +490,12 @@ The answer comes from local records only (`harness/providers/availability.py`):
   calls, image input), the connection allows the way the role runs
   (interactive or unattended), and for a reviewer the model is of another family than the candidate.
 
-A card asks about no agent: its models are Available or Unavailable for
+A connection asks about no agent: its models are Available or Unavailable for
 connection reasons alone. What an agent needs is checked in the model
 pickers on **Agents & workflows**, in run setup and before each call. A choice that becomes
 Unavailable stays saved and says why.
 
-A connected card also shows **Last used successfully** with the time and model
+Each connection under **Connected** also shows **Last used successfully** with the time and model
 of the last request that completed on it, or **Not yet used by Haskap**. A
 sign-in, a saved key or a model list never counts as a request that worked.
 
@@ -508,7 +512,7 @@ Each read is free and sends no model request.
 | Anthropic API, OpenAI API, Kimi Platform | **Refresh model list** and **Refresh availability**; never when you save a key |
 | ChatGPT plan | after **Continue with ChatGPT**, on **Refresh model list** and **Refresh availability** |
 | Kimi Code | after **Continue with Kimi**, on **Refresh model list** and **Refresh availability** (with the tier) |
-| Claude subscription, GLM Coding Plan, GLM API | never: none documents a list, so the card lists the registry's models |
+| Claude subscription, GLM Coding Plan, GLM API | never: none documents a list, so Haskap lists the registry's models |
 
 A model the list does not name is Unavailable ("does not list this model for
 your account").
@@ -549,8 +553,8 @@ give the first answer again. Nothing polls in the background. The last results a
 ### Usage limits and Try again
 
 When a subscription refuses a request at its usage limit, Haskap records it for
-the connection with the provider's reset time, if the provider gave one. Every
-card, picker, Haskap and run setup then say the same sentence, for
+the connection with the provider's reset time, if the provider gave one.
+Settings > Models, every picker, Haskap and run setup then say the same sentence, for
 example "Kimi Code is at its usage limit; resets at 14:05."
 
 * With a reset time, the connection is Unavailable until that time. Haskap does
@@ -565,7 +569,7 @@ example "Kimi Code is at its usage limit; resets at 14:05."
 
 A provider that refuses one model for the account's plan makes that model
 Unavailable, not the connection. A refused key, an ended sign-in, an expired
-plan or a missing runtime is not a limit: the card says what fixes it.
+plan or a missing runtime is not a limit: the connection says what fixes it.
 
 What a run does at a limit is in
 [Plan-limit pauses](billing-and-limits.md#plan-limit-pauses).
@@ -588,7 +592,7 @@ limit is Haskap's own limit and is never recorded here.
 
 ## Usage and plan tier
 
-Usage reads are experimental. Each subscription card has a **Usage** block:
+Usage reads are experimental. Each connected subscription has a **Usage** block:
 the plan tier, each window's share used and left with its reset time, balances
 and settings apart, when it was read, and **Refresh**. Haskap's own count of the
 requests its runs sent is shown apart and is never the provider's figure: every
@@ -608,7 +612,7 @@ device and tool on the account counts toward the same quota.
 | Connection | What is read | Shown |
 |---|---|---|
 | Claude subscription | `claude auth status --json`, and Claude Code's own `/usage` read (`get_usage`, which Claude Code marks experimental) | tier; 5-hour, weekly and per-model weekly windows; usage credits used against their monthly limit |
-| ChatGPT plan | the renewed sign-in's plan type | tier only. OpenAI offers no usage read for Sign in with ChatGPT, so the card shows the windows Codex reported with Haskap's last request and links ChatGPT's usage page |
+| ChatGPT plan | the renewed sign-in's plan type | tier only. OpenAI offers no usage read for Sign in with ChatGPT, so Haskap shows the windows Codex reported with Haskap's last request and links ChatGPT's usage page |
 | Kimi Code | the Kimi Code CLI server's usage and account reads | tier; 5-hour and monthly windows, and the weekly window on plans that have one (Kimi removed it for new members); the Extra Usage wallet |
 | GLM Coding Plan | Z.ai's quota read, as Z.ai's `glm-plan-usage` plugin makes it (Personal plan only) | tier; 5-hour and weekly windows; monthly tool calls |
 
@@ -616,8 +620,8 @@ device and tool on the account counts toward the same quota.
 `.venv/bin/harness usage endpoints` lists exactly what a refresh calls.
 
 **Plan tier.** The provider's word decides the tier. Where no read reports it,
-or the provider's name for it is not on the registry's list of tiers, the card
-offers a plan choice, kept for that account only and shown as your choice.
+or the provider's name for it is not on the registry's list of tiers, the
+connection offers a plan choice, kept for that account only and shown as your choice.
 Haskap never infers a tier from quota size. The tier decides what the plan
 includes:
 
@@ -662,7 +666,7 @@ word Haskap has not seen is shown title-cased as it is
 (`enterprise_gold_2027` is "Enterprise Gold 2027"). It is a name only: an
 unknown tier never makes a model Unavailable. With no tier reported (a ChatGPT
 sign-in whose token named none), the section is the provider's name alone
-until you choose the plan on the connection's card.
+until you choose the plan on the connection in Settings > Models.
 
 ## Model registry
 
