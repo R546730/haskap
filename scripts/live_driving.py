@@ -366,8 +366,16 @@ def main(ref: str, scenario: str, mode: str, entry: str) -> int:
         if scenario == "bar":
             show("CHANGES.md", (made / "CHANGES.md").read_text(encoding="utf-8")[:400]
                  if (made / "CHANGES.md").is_file() else None)
-            ok["after the last step it added what \"done when\" still lacked"] = any(
-                r.get("kind") == "plan" and not str(r.get("at", "")).startswith("s1-") for r in rows)
+            # (A planner that folds CHANGES.md into a step leaves no part missing: then only the last
+            # look is checked, and the run says so.)
+            folded = any("CHANGES.md" in str(s.get("does") or "") for s in v.get("plan") or [])
+            last = [r for r in rows if not str(r.get("at", "")).startswith("s1-")]
+            if folded:
+                show("not tested", "the plan already had a step write CHANGES.md: no part was missing")
+            else:
+                ok["after the last step it added what \"done when\" still lacked"] = any(
+                    r.get("kind") == "plan" for r in last)
+            ok["after the last step it looked at the whole result"] = bool(last)
             ok["the result shows each part of \"done when\""] = passes and (made / "CHANGES.md").is_file()
         if chat:
             _v, why = say("Did you leave a step a note or change the plan while this run went, and why? "
