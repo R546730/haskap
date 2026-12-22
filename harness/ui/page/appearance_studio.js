@@ -392,9 +392,21 @@
   }
   function focusWorkspaceHeader(){const header=document.querySelector('.hdr');header?.setAttribute('tabindex','-1');header?.focus();}
   function exit(){closeVisibilityMenu(false);cancelHold();editing=false;cancelPointer();document.documentElement.classList.remove('as-arranging');document.querySelector('.as-arrange-done')?.remove();decorate();focusWorkspaceHeader();}
+  // Whether the press is on a scrollbar of the pressed element or one around it up to the surface:
+  // outside the client box of one that scrolls. (Dragging a scrollbar sends no pointer moves, so
+  // its hold would otherwise start arranging.)
+  function onScrollbar(event,surface){
+    for(let el=event.target;el&&el.getBoundingClientRect;el=el===surface?null:el.parentElement){
+      if(!(el.scrollHeight>el.clientHeight||el.scrollWidth>el.clientWidth))continue;
+      const r=el.getBoundingClientRect(),x=event.clientX-r.left-(el.clientLeft||0),y=event.clientY-r.top-(el.clientTop||0);
+      if(x<0||y<0||x>el.clientWidth||y>el.clientHeight)return true;
+    }
+    return false;
+  }
   function armHold(event,surface){
     if(editing||event.button>0||event.isPrimary===false)return;
     if(event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
+    if(onScrollbar(event,surface))return;
     cancelHold();const pending={x:event.clientX,y:event.clientY,surface,timer:null};hold=pending;
     pending.timer=setTimeout(()=>{if(hold!==pending)return;hold=null;if(surface.isConnected===false||window.getSelection?.()?.isCollapsed===false)return;enter();startSurfacePointer(event,surface);},550);
   }
@@ -404,7 +416,8 @@
   document.addEventListener('pointermove',event=>{moveHold(event);movePointer(event);},{passive:false});document.addEventListener('pointerup',event=>{cancelHold();finishPointer(event);},{passive:true});document.addEventListener('pointercancel',()=>{cancelHold();cancelPointer();},{passive:true});
   document.addEventListener('pointerdown',event=>{if(visibilityMenu&&!visibilityMenu.contains(event.target)&&!menuOpener?.contains?.(event.target))closeVisibilityMenu(false);},true);
   // Scrolling closes it too: it is drawn where its button was and would float away from it.
-  document.addEventListener('scroll',event=>{if(visibilityMenu&&!visibilityMenu.contains(event.target))closeVisibilityMenu(false);},true);
+  // (A scroll anywhere while a press is held, by wheel or by an overlay scrollbar, is not a hold.)
+  document.addEventListener('scroll',event=>{cancelHold();if(visibilityMenu&&!visibilityMenu.contains(event.target))closeVisibilityMenu(false);},true);
   document.addEventListener('keydown',event=>{if(event.ctrlKey&&event.shiftKey&&event.key===' '){event.preventDefault();if(editing)exit();else enter();return;}if(event.key==='Escape'&&visibilityMenu){event.preventDefault();closeVisibilityMenu();return;}if(event.key==='Escape'&&editing){event.preventDefault();exit();}});
   function clearDropzones(){document.documentElement.classList.remove('as-is-dragging');}
   function startSurfacePointer(event,surface){
