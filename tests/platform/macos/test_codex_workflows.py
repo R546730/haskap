@@ -58,7 +58,7 @@ class NativeCodexWorkflowTests(unittest.TestCase):
                 side_effect=lambda p: pinned.get(Path(p).name, native.BINARY_SHA256),
             ):
                 found = native.installed()
-                self.assertEqual(found["version"], "0.160.1")
+                self.assertEqual(found["version"], native.VERSION)
                 self.assertEqual(found["sha256"], native.BINARY_SHA256)
                 self.assertNotEqual(found["binary"].name, "codex.js")
         self.assertTrue(

@@ -218,7 +218,7 @@ Written 2026-12-02 on Ubuntu 26.04 x86-64 (32 cores, 61 GB, KVM, no NVIDIA GPU, 
       control run without the root). Any other binary keeps the plugin route. Left:
   - [ ] the root route checked on linux-x64 alone; check it on darwin-arm64/x64 and
         linux-arm64 (the flag's text is in all four builds).
-  - [ ] macOS native (the person's own CLI, `native_claude.py` SUPPORTED_VERSION 2.1.316)
+  - [ ] macOS native (the person's own CLI, `native_claude.py` SUPPORTED_VERSION, 2.1.332 since 2026-12-21 as on Linux)
         keeps `/project:` names; check `--project-config-root` there before widening.
   - [x] older 2.1.328 comments in `claude_runtime.py`, `models.yaml`, `plan_names.py`, `audit.md`
         and some tests. Done (2026-12-11): each now says which version it was checked on and

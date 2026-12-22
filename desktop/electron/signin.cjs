@@ -17,9 +17,9 @@ const DOCKER_COMMAND=windowsBackend.DOCKER_COMMAND;
 // The no-VM Mac path: the official CLI, as native_claude.py finds and verifies it (these
 // candidate paths, in this order, and these published sha256 values; tests keep them equal).
 const MAC_CANDIDATES=['.local/bin/claude','/opt/homebrew/bin/claude','/usr/local/bin/claude'];
-const PUBLISHED_SHA256={arm64:'64c327e92b2c5e0f78c0a980c5a518121e1f0d140ca771ca5dd4488d1a2dcb3f',x86_64:'203d22fbafdab9f6b0cda962ec573e32ab970894c63b1dfb0409378f28b9c344'};
+const PUBLISHED_SHA256={arm64:'5b8214f8f082f3187420b27b4063b9b4f4d9412cd66ea436d6d1966ad582700f',x86_64:'3ceb285194091d45b150561ac5d58ab5a58cddcdc6d086f883039a652c037cfa'};
 const MAC_ARGS='auth login --claudeai';
-const SUPPORTED_VERSION='2.1.316';  // native_claude.SUPPORTED_VERSION
+const SUPPORTED_VERSION='2.1.332';  // native_claude.SUPPORTED_VERSION
 // Then the copy the app's own installer puts in its data folder (native_claude.app_binary):
 // <data>/toolchains/native-claude/<version>/claude, checked the same way.
 const APP_CANDIDATE=['toolchains','native-claude',SUPPORTED_VERSION,'claude'];

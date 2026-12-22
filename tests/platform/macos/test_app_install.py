@@ -142,7 +142,8 @@ class NativeClaudeInstall(_Env):
 
 
 # Returns: A package laid out as the real darwin-arm64 one is (checked 2026-12-02 against
-#   codex-0.160.1-darwin-arm64.tgz, PACKAGE_INTEGRITY): the codex, each COMPANIONS program
+#   codex-0.160.1-darwin-arm64.tgz and 2026-12-21 against codex-0.171.0-darwin-arm64.tgz,
+#   PACKAGE_INTEGRITY): the codex, each COMPANIONS program
 #   beside it (``companion`` bytes; left out with companions=False) and one file installed
 #   from nothing (codex-path/rg).
 def _codex_tarball(member=FAKE_CODEX, *, name=None, symlink=False, companions=True,
@@ -244,7 +245,9 @@ class NativeComponents(_Env):
         with patch.dict(os.environ, {"HASKAP_NATIVE_DESKTOP": "0"}), \
                 patch.object(install, "_native_claude", side_effect=AssertionError("native")):
             self.assertFalse(install.native_mac())
-            self.assertFalse(install._toolchain("claude-code").name.endswith(native_claude.SUPPORTED_VERSION))
+            # (Its native component would raise, by the patch above; both pin the same version.)
+            got = install._toolchain("claude-code")
+            self.assertNotIn(got.binary_sha256, native_claude.PUBLISHED_SHA256.values())
 
     def test_other_components_name_the_in_app_install(self):
         with patch.object(sys, "platform", "darwin"):

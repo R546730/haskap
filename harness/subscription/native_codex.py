@@ -34,22 +34,24 @@ from pathlib import Path
 
 from harness.runtime import file_lock
 
-VERSION = "0.160.1"
-# Verified 2026-10-29 against the official platform npm package. Download the
+VERSION = "0.171.0"
+# Verified 2026-12-21 against the official platform npm package (the same tarball and sha512
+# config/toolchains.yaml pins as codex darwin-arm64; tests/installation/test_pin_versions.py keeps them equal). Download the
 # tarball, verify SHA512 before reading any member, then hash this exact member:
-# https://registry.npmjs.org/@openai/codex/0.160.1-darwin-arm64
+# https://registry.npmjs.org/@openai/codex/0.171.0-darwin-arm64
 PACKAGE_URL = (
-    "https://registry.npmjs.org/@openai/codex/-/codex-0.160.1-darwin-arm64.tgz"
+    "https://registry.npmjs.org/@openai/codex/-/codex-0.171.0-darwin-arm64.tgz"
 )
-PACKAGE_INTEGRITY = "sha512-6Znu97O7+Ie/cnUpsWLx6NlcPc7DNuj6sAs58xpt0/tKRgx4+xgE9zca1YrwqQUBjUQO1HexudyimmhpZjdWlA=="
+PACKAGE_INTEGRITY = "sha512-hIYTkRUpuYpkVfTq4cpby0PXqhAVcIgE7f6FoyY1lt2RyARj3GXS1Can/dIYUBItVhXzhb98HYHZNzCX74QRlQ=="
 PACKAGE_MEMBER = "package/vendor/aarch64-apple-darwin/bin/codex"
-BINARY_SHA256 = "09fa44fdc37a5fc70dc1ace31235f90468a2e193d0e85f7552eab068ea2582be"
+BINARY_SHA256 = "fc8d77cf7585aded2b9bc487dad29c4ee2f066123e4e76dd3b17653a8322ce42"
 # Programs Codex starts from its own folder, from the same package, each pinned: its
 # code-mode tool host (the catalogue's models run tools only through it). Verified
-# 2026-11-23 from the tarball above (PACKAGE_INTEGRITY).
+# 2026-12-21 from the tarball above (PACKAGE_INTEGRITY). Its other files (voice, a search tool)
+# serve Codex's own tools, which are off here: they are not kept.
 COMPANIONS = {
     "codex-code-mode-host": ("package/vendor/aarch64-apple-darwin/bin/codex-code-mode-host",
-                             "6ac432b170e2c30f90de5af0da584def5201497a0d3d988d37dc58b951236b2f"),
+                             "32c165500689c61b4946197406870fb8f61cff113c7215fe1dbca0d66fd403e2"),
 }
 # CFPreferences resolves the current UID through libinfo before synchronizing
 # managed policy. A live read-only forced-key→sync probe identifies this exact
@@ -188,8 +190,8 @@ def installed() -> dict | None:
     return find()
 
 
-# Largest npm tarball and executable read (the 0.160.1 tarball is 134 MB, its codex
-# member 242 MB); anything larger is refused before it is hashed or kept.
+# Largest npm tarball and executable read (the 0.171.0 tarball is 158 MB, its codex
+# member 298 MB); anything larger is refused before it is hashed or kept.
 _PACKAGE_LIMIT = 400_000_000
 _MEMBER_LIMIT = 600_000_000
 
@@ -307,7 +309,7 @@ def command(
     found = installed()
     if found is None:
         raise RuntimeUnavailable(
-            "Native ChatGPT workflows require the verified Codex 0.160.1 arm64 runtime on this Mac."
+            f"Native ChatGPT workflows require the verified Codex {VERSION} arm64 runtime on this Mac."
         )
     home, workdir = Path(home).resolve(), Path(workdir).resolve()
     real_home = Path.home().resolve()
@@ -387,8 +389,8 @@ def app_server_policy(*, home: Path, workdir: Path, binary: Path | None = None,
 
 # ---- Certificate checks inside the app-server's policy ----------------------
 #
-# The pinned Codex (0.160.1, codex-rs/http-client) builds every HTTP client through
-# ``build_reqwest_client_with_custom_ca``. With no CA bundle named it uses reqwest's
+# The pinned Codex (found on 0.160.1, codex-rs/http-client; 0.171.0 reads the same settings)
+# builds every HTTP client through ``build_reqwest_client_with_custom_ca``. With no CA bundle named it uses reqwest's
 # default backend, native-tls, which on macOS is Security.framework: the certificate
 # is parsed and the chain evaluated by Apple's trust daemons over Mach IPC. Under
 # this policy (no mach-lookup but DNS) that fails before any byte of HTTP is sent:
@@ -662,7 +664,7 @@ def verify_configuration(server) -> None:
 # installed. Add a version here only after that test passes against it
 # (HASKAP_TEST_CODEX_CLI=<its codex>); every other version is refused.
 CHAT_VERSION = VERSION
-CHAT_VERSIONS = (VERSION, "0.166.0")
+CHAT_VERSIONS = (VERSION, "0.160.1", "0.166.0")
 CHAT_ITEMS = frozenset({"agent_message", "reasoning"})
 
 

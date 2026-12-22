@@ -336,7 +336,7 @@ def apple_devices_grant(suffix: str) -> str:
 
 # Extra grants a launch may name (LaunchPlan.mac_grants), each for one program that cannot
 # start without it; nothing else can be added to a jail's policy.
-# * "codex-preferences": Codex (0.160.1) loads managed preferences through CFPreferences at
+# * "codex-preferences": Codex (found on 0.160.1) loads managed preferences through CFPreferences at
 #   start and stops without them ("Failed to synchronize managed preferences"); CFPreferences
 #   resolves the user through libinfo first. User and group lookups and reading the
 #   com.openai.codex preference domain, nothing more (the same text as
