@@ -23,20 +23,21 @@ from pathlib import Path
 
 from harness.runtime import file_lock
 
-SUPPORTED_VERSION = "2.1.316"
-# Anthropic's manifest, read 2026-11-03 over its official HTTPS origin:
-# https://downloads.claude.ai/claude-code-releases/2.1.316/manifest.json
-# (darwin-arm64 also checked against the published binary downloaded from that
-# origin; its OpenPGP signature was not checked: no gpg on the Mac that pinned it).
+SUPPORTED_VERSION = "2.1.332"
+# Anthropic's manifest, read 2026-12-21 over its official HTTPS origin:
+# https://downloads.claude.ai/claude-code-releases/2.1.332/manifest.json
+# Its checksums are the binary_sha256 config/toolchains.yaml pins for claude_code darwin-arm64
+# and darwin-x64, checked against the same manifest with its OpenPGP signature on 2026-12-02
+# (tests/installation/test_pin_versions.py keeps them equal).
 # The Mac executable's embedded signature currently fails codesign verification
 # despite matching the publisher's release bytes, so verify those exact bytes.
 PUBLISHED_SHA256 = {
-    "arm64": "64c327e92b2c5e0f78c0a980c5a518121e1f0d140ca771ca5dd4488d1a2dcb3f",
-    "x86_64": "203d22fbafdab9f6b0cda962ec573e32ab970894c63b1dfb0409378f28b9c344",
+    "arm64": "5b8214f8f082f3187420b27b4063b9b4f4d9412cd66ea436d6d1966ad582700f",
+    "x86_64": "3ceb285194091d45b150561ac5d58ab5a58cddcdc6d086f883039a652c037cfa",
 }
 # The published file sizes from the same manifest: the in-app install (``install``) reads no
 # more than this many bytes and refuses any other length before the sha256 is compared.
-PUBLISHED_SIZE = {"arm64": 310114176, "x86_64": 324381312}
+PUBLISHED_SIZE = {"arm64": 383795280, "x86_64": 397278064}
 # Anthropic's own download origin (the manifest above lives beside these files).
 DOWNLOAD_URL = "https://downloads.claude.ai/claude-code-releases/{version}/{platform}/claude"
 _DOWNLOAD_PLATFORM = {"arm64": "darwin-arm64", "x86_64": "darwin-x64"}
@@ -409,7 +410,7 @@ def checked_args(argv: list[str], *, profile, sockets=()) -> list[str]:
                     "The native MCP bridge is not Haskap's fixed scoped bridge."
                 )
         # safe-mode suppresses explicitly configured MCP too (verified against
-        # 2.1.311; these flags are still in 2.1.316's --help), so use restricted + empty sources + disabled slash commands,
+        # 2.1.311; these flags are still in 2.1.332's --help, read on its linux-x64 build), so use restricted + empty sources + disabled slash commands,
         # with initialization/tool-pool checks in ClaudeRuntime._event.
         argv = [*argv, "--restricted", "--permission-prompts", "none"]
     elif argv not in (["--version"], ["auth", "status", "--json"], ["auth", "logout"]):

@@ -21,8 +21,8 @@ Each folder below is one part of the documentation:
 - [Getting started](install/getting-started.md): requirements, installing the desktop
   app or from source with `./setup.sh`, and the first start.
 - [Desktop app](install/desktop-app.md): the Linux desktop app (.deb).
-- [Install sizes](install/sizes.md): Light, Medium and Full, what each holds, and how an
-  entry gets into the smaller two.
+- [Install sizes](install/sizes.md): Light, Medium and Full, the entries each holds, their
+  disk space, and how an entry gets into the smaller two.
 - [macOS](install/macos.md): the Mac app.
 - [Windows](install/windows.md): native Windows support (experimental, off by default).
 - [Signing in](install/access.md): the owner, the first run, signing in, recovery and
@@ -55,6 +55,8 @@ Each folder below is one part of the documentation:
   profiles, backups and tools.
 - [Crews](guides/crews.md): working with people you trust, each on their own Haskap:
   adding a person, a crew's conversation and its rules.
+- [Experiments](guides/experiments.md): Haskap's features still being shaped (Crews and voice
+  calls in a group chat), installing them and turning them off, and why new features start there.
 - [Web research](guides/research.md): the Researcher, who may search, search routes,
   search limits and paid search.
 - [Safety checks and known sources](guides/sources.md): which commands the safety check

@@ -73,10 +73,6 @@ dari sebuah percakapan.
 - **Agen dan alur kerja Anda sendiri.** Minta Haskap membuat agen untuk pekerjaan yang sering Anda
   lakukan, atau simpan alur kerja yang Anda sukai. @mention agen Anda di percakapan mana pun,
   gunakan sebagai langkah, serta ekspor atau impor agen dan alur kerja untuk membagikannya.
-- **Kru.** Bagikan percakapan dengan orang yang Anda percayai, masing-masing di Haskap miliknya
-  sendiri, melalui koneksi terenkripsi end-to-end. Rencanakan bersama, dan jalankan langkah di
-  Haskap rekan tim di bawah kontrolnya sendiri: alat dan komputer beberapa orang bekerja sebagai
-  satu kesatuan, untuk tim atau hackathon ([Kru](../../guides/crews.md)).
 - **Model Anda, mesin Anda.** Gunakan paket Claude, ChatGPT, GitHub Copilot, Kimi, atau GLM, kunci
   API, OpenRouter, atau model lokal ([Penyedia model](../../models/providers.md)). Jalankan di
   komputer ini, di VM di dalamnya, atau di mesin lain yang Anda tambahkan
@@ -105,7 +101,7 @@ Buka **Haskap OSS** dari menu aplikasi Anda. Saat pertama kali dimulai, aplikasi
 menanyakan ukuran yang akan diinstal (**Light**, **Medium**, atau **Full**); tidak ada yang diinstal sampai Anda
 memilih. Kemudian aplikasi meminta Anda menyiapkan pemilik. Untuk menghapusnya: `sudo apt remove haskap-desktop`.
 
-**Light** adalah cicipan pertama katalog: beberapa entri yang hanya butuh model yang terhubung. **Medium**, bawaannya, menambahkan alat sehari-hari dari setiap rak, dan **Full** berisi semua entri. Tim Haskap memilih Light dan Medium secara manual; entri baru masuk ke Full sampai selesai ditinjau. Lihat [Ukuran instalasi](../../install/sizes.md).
+[Ukuran instalasi](../../install/sizes.md) mencantumkan entri di setiap ukuran dan ruang disk yang dipakai masing-masing.
 
 ### Aplikasi Mac
 
@@ -132,6 +128,20 @@ instalasi. `./setup.sh --required-only` melewati entri katalog, dan
    kode yang dikirim Haskap ke email Anda ([Masuk](../../install/access.md)).
 2. Hubungkan model di **Settings, Models** (Setelan, Model).
 3. Jelaskan apa yang Anda inginkan di percakapan baru.
+
+## Mode persetujuan
+
+Haskap memeriksa apa yang dibuat sebuah eksekusi sebelum ada yang disimpan. Mode persetujuan menentukan seberapa banyak yang dilakukannya tanpa bertanya kepada Anda. Pilih dari chip di samping tombol kirim; **Tanya** adalah bawaannya.
+
+| | **Tanya** | **Lolos pemeriksaan** | **Otomatis penuh** |
+|---|---|---|---|
+| Menyimpan apa yang dibuat eksekusi | bertanya kepada Anda | menyimpannya jika semua pemeriksaan lolos, jika tidak bertanya | menyimpannya dan memberi tahu Anda apa yang ditemukan pemeriksaan |
+| Mengubah rencana eksekusi saat sedang berjalan | bertanya kepada Anda | bertanya kepada Anda | mengubahnya dan mengatakannya di percakapan |
+| Menaikkan batas pengeluaran eksekusi atau berapa kali rencananya boleh berubah | bertanya kepada Anda | bertanya kepada Anda | menaikkannya bila sisanya sepadan, dan mengatakannya |
+| Push ke GitHub | bertanya kepada Anda | bertanya kepada Anda | bertanya kepada Anda |
+| Tindakan dengan risiko **Sangat tinggi**: tindakan yang memposting, membayar, atau tidak dapat dibatalkan | bertanya kepada Anda | bertanya kepada Anda | bertanya kepada Anda |
+
+Dalam setiap mode, tujuan dan pemeriksaan di akhir tetap seperti semula, dan batas pengeluaran harian Anda untuk kunci API tetap berlaku. Mode baru berlaku untuk setiap eksekusi yang pemeriksaannya selesai sejak saat itu ([Cara Haskap mengarahkan eksekusi](../../guides/workflows.md#haskap-drives-the-run)).
 
 ## Dokumentasi
 

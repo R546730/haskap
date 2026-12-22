@@ -70,10 +70,6 @@ chuyện.
 - **Agent và workflow của riêng bạn.** Nhờ Haskap tạo một agent cho việc bạn hay làm, hoặc lưu một
   workflow bạn thích. @mention các agent của bạn trong bất kỳ cuộc trò chuyện nào, dùng chúng làm
   các bước, và xuất hoặc nhập agent và workflow để chia sẻ.
-- **Nhóm.** Chia sẻ một cuộc trò chuyện với những người bạn tin tưởng, mỗi người trên Haskap của
-  riêng mình, qua một kết nối mã hóa đầu cuối. Cùng lên kế hoạch, và chạy các bước trên Haskap của
-  đồng đội dưới bộ kiểm soát của chính họ: công cụ và máy tính của nhiều người cùng làm việc như
-  một, cho một nhóm hay một cuộc hackathon ([Nhóm](../../guides/crews.md)).
 - **Model của bạn, máy của bạn.** Dùng gói Claude, ChatGPT, GitHub Copilot, Kimi hoặc GLM, một khóa
   API, OpenRouter, hoặc một model cục bộ ([Nhà cung cấp model](../../models/providers.md)). Chạy
   trên máy tính này, trên một VM trong máy đó, hoặc trên một máy khác bạn thêm vào
@@ -102,7 +98,7 @@ Mở **Haskap OSS** từ menu ứng dụng. Ở lần khởi động đầu, nó
 hỏi bạn muốn cài kích thước nào (**Light**, **Medium** hoặc **Full**); không có gì được cài cho đến khi bạn
 chọn. Sau đó nó nhờ bạn thiết lập chủ sở hữu. Để gỡ: `sudo apt remove haskap-desktop`.
 
-**Light** là lần nếm thử đầu tiên của danh mục: vài mục chỉ cần một mô hình đã kết nối. **Medium**, mặc định, thêm các công cụ dùng hằng ngày của mọi kệ, còn **Full** là tất cả các mục. Đội ngũ Haskap tự tay chọn Light và Medium; một mục mới nằm trong Full cho đến khi được xem xét. Xem [Kích thước cài đặt](../../install/sizes.md).
+[Kích thước cài đặt](../../install/sizes.md) liệt kê các mục trong mỗi kích thước và dung lượng ổ đĩa mỗi kích thước chiếm.
 
 ### Ứng dụng Mac
 
@@ -129,6 +125,20 @@ bản cài. `./setup.sh --required-only` bỏ qua các mục trong danh mục, v
    mã Haskap gửi qua email cho bạn ([Đăng nhập](../../install/access.md)).
 2. Kết nối một model trong **Cài đặt, Model**.
 3. Mô tả điều bạn muốn trong một cuộc trò chuyện mới.
+
+## Chế độ phê duyệt
+
+Haskap kiểm tra những gì một lượt chạy tạo ra trước khi giữ lại bất cứ thứ gì. Chế độ phê duyệt quyết định Haskap tự làm được bao nhiêu mà không hỏi bạn. Chọn nó từ chip cạnh nút gửi; mặc định là **Hỏi**.
+
+| | **Hỏi** | **Kiểm tra đạt** | **Tự động hoàn toàn** |
+|---|---|---|---|
+| Giữ lại những gì lượt chạy tạo ra | hỏi bạn | giữ lại nếu mọi kiểm tra đều đạt, nếu không thì hỏi | giữ lại và cho bạn biết các kiểm tra tìm thấy gì |
+| Thay đổi kế hoạch của một lượt chạy khi nó đang chạy | hỏi bạn | hỏi bạn | thay đổi và nói rõ trong cuộc trò chuyện |
+| Nâng hạn mức chi tiêu của lượt chạy hoặc số lần kế hoạch được đổi | hỏi bạn | hỏi bạn | nâng lên khi phần còn lại đáng làm, và nói rõ |
+| Push lên GitHub | hỏi bạn | hỏi bạn | hỏi bạn |
+| Hành động có rủi ro **Rất cao**: hành động đăng bài, thanh toán hoặc không thể hoàn tác | hỏi bạn | hỏi bạn | hỏi bạn |
+
+Ở mọi chế độ, mục tiêu và các kiểm tra ở cuối vẫn giữ nguyên, và hạn mức chi tiêu hằng ngày của bạn cho khóa API vẫn áp dụng. Chế độ mới áp dụng cho mọi lượt chạy có kiểm tra kết thúc từ lúc đó ([Haskap điều khiển một lượt chạy thế nào](../../guides/workflows.md#haskap-drives-the-run)).
 
 ## Tài liệu
 
