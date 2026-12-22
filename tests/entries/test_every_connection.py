@@ -17,7 +17,7 @@ from harness.entries import manifest, registry, support
 
 LISTED = registry.listed()
 EIGHT = ("api_key", "openrouter", "local", "claude_sub", "chatgpt_sub", "kimi_sub", "glm_sub",
-         "copilot_sub")
+         "copilot_sub", "antigravity_sub")
 
 
 def test_haskap_has_the_eight_kinds_of_connection():

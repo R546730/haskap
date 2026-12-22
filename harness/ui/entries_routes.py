@@ -62,7 +62,8 @@ from harness.ui.words import N_, catalog_text, tr, tr_known, tr_n, translator
 CONNECTION_WORDS = {"api_key": N_("API key"), "openrouter": N_("OpenRouter"), "local": N_("Local model"),
                     "claude_sub": N_("Claude plan"), "chatgpt_sub": N_("ChatGPT plan"),
                     "kimi_sub": N_("Kimi Code plan"), "glm_sub": N_("GLM Coding Plan"),
-                    "copilot_sub": N_("GitHub Copilot plan")}
+                    "copilot_sub": N_("GitHub Copilot plan"),
+                    "antigravity_sub": N_("Antigravity sign-in")}
 # How an entry's requests reach a connection, by its route there.
 ROUTE_WORDS = {"proxy": N_("Through Haskap's model proxy, counted against your limits"),
                "native": N_("As the plan's own client"),
@@ -175,7 +176,8 @@ def _protocol(m) -> str:
 # connected plan serves them: harness.entries.search_service.route_for).
 SEARCH_ROUTE = {"api_key": "anthropic", "openrouter": "openrouter", "local": "local",
                 "claude_sub": "claude-code", "chatgpt_sub": "chatgpt", "kimi_sub": "kimi-code",
-                "glm_sub": "glm-coding", "copilot_sub": "copilot"}
+                "glm_sub": "glm-coding", "copilot_sub": "copilot",
+                "antigravity_sub": "antigravity"}
 
 
 # Returns: Whether entry m can search the web on connection kind c now, and how, or None for

@@ -2663,5 +2663,17 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Chỉ các công cụ của Haskap: đọc danh mục, tìm kiếm trên web, hỏi trợ thủ và đưa ra đánh giá.",
  "Search the web": "Tìm kiếm trên web",
  "the report's sources{#shown on the call's stage}": "các nguồn của báo cáo",
- "Paused before {step}, for Haskap's change to the plan.": "Tạm dừng trước {step}, để Haskap thay đổi kế hoạch."
+ "Paused before {step}, for Haskap's change to the plan.": "Tạm dừng trước {step}, để Haskap thay đổi kế hoạch.",
+ "Antigravity is not built for Windows in Haskap yet": "Antigravity chưa được xây dựng cho Windows trong Haskap",
+ "Antigravity is not built for macOS in Haskap yet": "Antigravity chưa được xây dựng cho macOS trong Haskap",
+ "Antigravity needs the Antigravity CLI {version} on this computer; run ./setup.sh install antigravity": "Antigravity cần Antigravity CLI {version} trên máy này; chạy ./setup.sh install antigravity",
+ "Antigravity sign-in": "Đăng nhập Antigravity",
+ "Sign in with Google (Antigravity) in Settings, Models.": "Đăng nhập bằng Google (Antigravity) trong Cài đặt, Mô hình.",
+ "The Antigravity sign-in has ended; sign in again in Settings, Models & usage.": "Đăng nhập Antigravity đã hết hạn; đăng nhập lại trong Cài đặt, Mô hình & mức dùng.",
+ "Uses your Google account's Antigravity quota; Haskap's spending limit for API keys does not cover it.": "Dùng hạn mức Antigravity của tài khoản Google; giới hạn chi tiêu của Haskap cho khóa API không áp dụng cho nó.",
+ "an Antigravity sign-in": "một đăng nhập Antigravity",
+ "no Google account is signed in to Antigravity. Sign in in Settings, Models": "chưa có tài khoản Google nào đăng nhập vào Antigravity. Đăng nhập trong Cài đặt, Mô hình",
+ "the Antigravity sign-in has ended. Sign in again in Settings, Models": "đăng nhập Antigravity đã hết hạn. Đăng nhập lại trong Cài đặt, Mô hình",
+ "the installed Antigravity CLI is not the pinned build (its sha256 differs); run ./setup.sh install antigravity": "Antigravity CLI đã cài không phải bản được ghim (sha256 khác); chạy ./setup.sh install antigravity",
+ "this instance only reaches local stand-ins, and no stand-in Antigravity is set": "phiên bản này chỉ kết nối tới các bản thay thế cục bộ, và chưa đặt bản thay thế nào cho Antigravity"
 }

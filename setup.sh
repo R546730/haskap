@@ -96,7 +96,7 @@ Commands:
                      password for the owner after a code emailed to the owner
                      (it can also repair the mail settings)
   install NAME...    install one part again: node, codex, kimi-code, claude-code,
-                     copilot (the model clients), chrome, documents (the document
+                     copilot, antigravity (the model clients), chrome, documents (the document
                      readers), tool-search (the search model for the catalog's
                      skills), voice (the speech engine for voice input), ffmpeg,
                      git (Haskap's own git, built where this computer's is too old),

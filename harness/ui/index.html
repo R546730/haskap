@@ -3841,7 +3841,7 @@ const routeConnected = r => !!r.connected;
 // The short name each connection's line shows.
 const ROUTE_ROW_NAME = {'claude-code': 'Claude', chatgpt: 'ChatGPT', anthropic: 'Anthropic API', openai: 'OpenAI API',
   openrouter: 'OpenRouter', 'kimi-code': 'Kimi Code', kimi: 'Kimi Platform', 'glm-coding': 'GLM Coding Plan',
-  copilot: 'GitHub Copilot', local: T('Local model')};
+  copilot: 'GitHub Copilot', antigravity: 'Antigravity', local: T('Local model')};
 const routeRowName = r => ROUTE_ROW_NAME[r.id] || r.name;
 // Draws Connected (its rows in #provider-cards) and Connect another (#provider-connect) from the
 // listing d, in place of what they showed.
@@ -4110,7 +4110,7 @@ function unusedKeys(r){
 // each window's share used and left with its reset; balances and settings
 // apart; what the runtime reported with Haskap's last request apart; Haskap's
 // own count apart. A value the provider did not give says so, never 0 % or full.
-const QUOTA_BY = {chatgpt: 'OpenAI', 'claude-code': 'Claude', 'kimi-code': 'Kimi', 'glm-coding': 'Z.ai', copilot: 'GitHub'};
+const QUOTA_BY = {chatgpt: 'OpenAI', 'claude-code': 'Claude', 'kimi-code': 'Kimi', 'glm-coding': 'Z.ai', copilot: 'GitHub', antigravity: 'Google'};
 // The text with its first letter in capitals.
 const capWord = x => String(x || '').charAt(0).toUpperCase() + String(x || '').slice(1);
 // How long until Unix time ts ("in 2 d 3 h", "in 4 h 10 min", "in 5 min"); '' when it has passed.
@@ -4818,6 +4818,45 @@ function kimiAttempt(a, msg, redraw, btn, blocked){
 //   github.com/login/device and enter CODE"), entered on GitHub from a browser on any device. The
 //   CLI keeps the sign-in; the page never sees a token. Adds Sign in (or Refresh) and Disconnect.
 // Returns: {pre, after}; after() shows a pending sign-in again.
+// Antigravity's card (POST /api/providers/antigravity/signin/check, /refresh, /disconnect): its sign-in
+// is the Antigravity CLI's own, made in a terminal on the execution computer with the command the card
+// shows; Check sign-in reads whether the CLI is signed in with Google, and its models.
+function antigravityActions(r, row, msg, redraw){
+  const s = r.signin || {}, rt = r.runtime || {installed: true};
+  const ended = r.state === 'expired';
+  if (!r.connected || ended) {
+    const go = el('button', 'primary', ended ? T('Sign in again') : T('Sign in with Google')); go.type = 'button'; go.id = 'antigravity-connect';
+    go.disabled = !rt.installed; go.setAttribute('aria-expanded', 'false');
+    go.onclick = () => antigravityTerminal(s, go, msg, redraw);
+    row.append(go);
+  } else if (s.settings_url) {
+    const manage = el('a', 'button', T('Antigravity docs')); manage.id = 'manage-antigravity'; manage.href = s.settings_url;
+    manage.target = '_blank'; manage.rel = 'noopener noreferrer'; row.append(manage);
+  }
+  if (r.can_disconnect) {
+    row.append(disconnectButton(r, redraw, {id: 'antigravity-disconnect', title: T('Disconnect Antigravity?'),
+      text: T('Haskap signs the Antigravity CLI out on {host}. Runs set to use Antigravity need a new sign-in; runs already paused stay paused.', {host: hostName()}),
+      done: T('Disconnected. The Antigravity CLI on {host} no longer holds the sign-in.', {host: hostName()})}));
+  }
+  return {after: () => {}};
+}
+// Shows (or hides again) the command that signs the pinned Antigravity CLI in, in a terminal on the
+// execution computer, with Check sign-in.
+function antigravityTerminal(s, btn, msg, redraw){
+  const old = document.getElementById('antigravity-terminal');
+  if (old) { old.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
+  const box = el('div', 'claude-attempt'); box.id = 'antigravity-terminal';
+  const cmd = el('pre', 'cmd'); cmd.id = 'antigravity-terminal-cmd'; cmd.append(el('code', null, s.terminal || ''));
+  const check = el('button', 'primary', T('Check sign-in')); check.type = 'button'; check.id = 'antigravity-check';
+  check.onclick = async () => { check.disabled = true; msg.textContent = T('Asking the Antigravity CLI on {host}…', {host: hostName()});
+    const r = await post('/api/providers/antigravity/signin/check', {}).catch(e => ({ok: false, error: String(e)}));
+    check.disabled = false;
+    if (r.ok) { await redraw(T('Signed in.')); announce(T('Signed in to Antigravity.')); return; }
+    msg.textContent = sentence(r.error || T('The Antigravity CLI on {host} is not signed in yet.', {host: hostName()})); };
+  const foot = el('div', 'row pactions'); foot.append(copyBtn(s.terminal || '', T('Copy command')), check);
+  box.append(el('p', 'pline', T('On {host}, run this in a terminal, sign in on Google’s page, paste the code it shows into the terminal, then choose Check sign-in:', {host: hostName()})), cmd, foot);
+  msg.before(box); btn.setAttribute('aria-expanded', 'true');
+}
 function copilotActions(r, row, msg, redraw){
   const s = r.signin || {}, rt = r.runtime || {installed: true};
   const signed = r.connected, ended = r.state === 'expired', pre = [];
@@ -4915,6 +4954,8 @@ const CONNECT_INFO = {
     steps: [T('On z.ai, open Coding Plan, then API keys.'), T('Copy your Personal Coding Plan key (Team Plan: the Team Plan key).'), T('Choose its region and paste it below.')]},
   copilot: {what: T('Uses your Copilot plan through GitHub’s Copilot CLI. GitHub shows a code; you enter it on github.com.'),
     steps: [T('Choose Sign in with GitHub. A code appears here.'), T('Enter it at github.com/login/device.'), T('Your plan and its models appear in Connected.')]},
+  antigravity: {what: T('Uses your Google account’s Antigravity quota through Google’s Antigravity CLI. You sign in to it in a terminal; Haskap never sees your password.'),
+    steps: [T('Choose Sign in with Google. A command appears here.'), T('Run it in a terminal, sign in on Google’s page and paste the code it shows into the terminal.'), T('Choose Check sign-in. Its models appear in Connected.')]},
   anthropic: {what: T('A pay-per-use key from the Claude Console. Every request is billed to your Anthropic account, within your spending cap.'),
     steps: [T('Open console.anthropic.com, then API keys, then Create key.'), T('Paste it below. Haskap checks it and reads the models.')]},
   openai: {what: T('A pay-per-use key from the OpenAI platform. Every request is billed to your OpenAI account, within your spending cap.'),
@@ -5041,6 +5082,7 @@ function routeCard(r, mode){
   const row = el('div', 'row pactions'); row.id = 'actions-' + r.id;
   const act = r.id === 'claude-code' ? claudeActions(r, row, msg, redraw) : r.id === 'chatgpt' ? chatgptActions(r, row, msg, redraw)
     : r.id === 'kimi-code' ? kimiActions(r, row, msg, redraw) : r.id === 'copilot' ? copilotActions(r, row, msg, redraw)
+    : r.id === 'antigravity' ? antigravityActions(r, row, msg, redraw)
     : r.id === 'local' ? localActions(r, row, msg, redraw)
     : keyActions(r, row, msg, redraw);
   const who = routeIdentity(r) || (r.connected && r.detail ? el('p', 'pline dim', r.detail) : null);
@@ -5112,7 +5154,7 @@ function routeCard(r, mode){
 // An older address of one agent (#agent-profiles/<id>, its editor before) opens this page.
 // A connection's billing kind: 'subscription' for a plan the person pays for, else 'api'
 // (page/defaults.js).
-const SUBSCRIPTION_ROUTES = ['claude-code', 'chatgpt', 'kimi-code', 'glm-coding', 'copilot'];
+const SUBSCRIPTION_ROUTES = ['claude-code', 'chatgpt', 'kimi-code', 'glm-coding', 'copilot', 'antigravity'];
 const routeKind = r => SUBSCRIPTION_ROUTES.includes(r) ? 'subscription' : 'api';
 // A position's billing, said the same everywhere: a plan the person pays for, or an API billed per use.
 const KIND_WORD = {subscription: T('Subscription'), api: T('Paid API')};
@@ -5394,6 +5436,12 @@ const HELP = [
     T('**Extra charges.** If paid usage past the plan is allowed for your account or organization, GitHub bills it. Settings: `github.com/settings/copilot`.'),
     T('**Catalog entries.** An entry with a model client of its own runs on Copilot re-hosted: each of its requests is answered by a turn of the GitHub Copilot CLI with that entry’s tools. Not built on a Mac yet.')],
    links: [[T('Model providers'), 'settings', 'models']]},
+  {id: 'provider-antigravity', sub: true, q: T('Antigravity (Google)'), a: [
+    T('**How it runs.** Through Google’s own Antigravity CLI, unmodified, in a sandbox of its own whose only way out is Google’s API hosts, with Haskap’s tools only: its own tools are off, and so is its telemetry. Sign in with Google shows a command: run it in a terminal and sign in on Google’s page. The CLI keeps the sign-in in Haskap’s folder for it; Haskap never sees a token. It runs on Linux for now: it is not built on a Mac or on Windows yet.'),
+    T('**Terms.** Google’s Antigravity terms allow running the unmodified CLI from another tool, as Haskap does. Use it for yourself only: sharing one account’s quota between people is not allowed. If the terms are broken, Google may suspend your Antigravity access, not your Google account.'),
+    T('**Usage.** Each turn uses your Google account’s Antigravity quota; each new conversation also makes one small request for its title, which Haskap counts. Haskap’s spending limit for API keys does not cover it.'),
+    T('**Catalog entries.** An entry with a model client of its own runs on Antigravity re-hosted: each of its requests is answered by a turn of the Antigravity CLI with that entry’s tools.')],
+   links: [[T('Model providers'), 'settings', 'models']]},
   {id: 'provider-glm-coding', sub: true, q: T('GLM Coding Plan (Z.ai)'), a: [
     T('**How it runs.** Through Claude Code, unmodified, against Z.ai’s coding endpoint, in a sandbox that can reach only Z.ai. Install it with `./setup.sh install claude-code`. Use a GLM Coding Plan key (Team Plan members: the Team Plan key). Create a **Personal Coding Plan** API key at `z.ai/manage-apikey/apikey-list` (Team Plan members: **Team Coding Plan → My Plan**). Not a **Standard** key: Z.ai bills a Standard key to your balance, even in Claude Code. A **Compatible** key made before 16 October 2026 uses the plan while the account has one, and stops when it ends.'),
     T('**Restrictions.** Z.ai allows the plan only for your own use in its supported tools; Haskap never calls it from its own client. At most 2 plan sessions run at once, a Haskap setting.'),
@@ -5447,7 +5495,7 @@ const HELP = [
     T('**See what is installed, and whether it runs.**\n```\n./setup.sh status\n```\n```\nInstalled on this computer:\n  ok  Linux on x86-64 or ARM64 (required)\n  ok  git (required)\n  ok  bubblewrap sandbox (required)\n  ...\nHaskap is not running for this checkout on port 8765. Start it with ./setup.sh.\n```'),
     T('**Stop Haskap.** Runs keep going.\n```\n./setup.sh stop\n```\nIt says **Stopped.**, or, when nothing was running:\n```\nHaskap is not running for this checkout on port 8765.\n```'),
     T('**Check this computer.** Checks Linux and its machine, the sandbox, the system packages, Google Chrome, memory, free disk space and Incus. It installs nothing and never asks for sudo, so it works before anything is installed.\n```\n./setup.sh check\n```\n```\nChecking this computer (nothing is installed)\nok   Linux on x86-64: Ubuntu 26.04.1 LTS\nok   Sandbox: works (Landlock ABI 8 and bubblewrap)\nok   System packages: installed\nok   Google Chrome: found (for browser checks)\nok   Memory: 61 GB\nok   Free disk space: 28 GB\n!    Incus: not installed (Optional. Only needed to run steps in machines of their own. Install it later with sudo apt install incus.)\n```\nAdd `--json` for the same as one line of JSON, for scripts: `./setup.sh check --json` prints `{"format": 1, "ok": true, "checks": [{"id": "system", "name": "Linux on x86-64", "state": "ok", ...}], ...}`.'),
-    T('**Install one part again.** For a part that is missing or damaged. The parts are node, codex, kimi-code, claude-code and copilot (the model clients), chrome, documents (the document readers), tool-search (the search model for the catalog’s skills), voice (the speech engine for voice input), ffmpeg, git (Haskap’s own git, where this computer’s is too old), and incus and ansible (for machines). A catalog entry is entry: and its id. For example:\n```\n./setup.sh install documents\n./setup.sh install voice\n./setup.sh install entry:opencode\n```\nEach part says “… completed in” its time, or why it failed. A name it does not know is refused with the list of parts, and nothing is installed.'),
+    T('**Install one part again.** For a part that is missing or damaged. The parts are node, codex, kimi-code, claude-code, copilot and antigravity (the model clients), chrome, documents (the document readers), tool-search (the search model for the catalog’s skills), voice (the speech engine for voice input), ffmpeg, git (Haskap’s own git, where this computer’s is too old), and incus and ansible (for machines). A catalog entry is entry: and its id. For example:\n```\n./setup.sh install documents\n./setup.sh install voice\n./setup.sh install entry:opencode\n```\nEach part says “… completed in” its time, or why it failed. A name it does not know is refused with the list of parts, and nothing is installed.'),
     T('**Install one size.** Light, Medium or Full, the same sizes the desktop app offers. What is installed already is kept.\n```\n./setup.sh --size medium\n```\nLight is the model clients, a hand-picked set of catalog entries across the shelves that run on a model connection alone, the entries Haskap’s own agents need, and voice input; Medium adds the everyday entries across the shelves, the document readers and tool search; Full adds every entry. config/install_sizes.json says how big each one is. It starts with “Installing Medium (each download checked against its pinned digest or signature; what is installed already is kept):”.'),
     T('**List the catalog entries.** Each entry’s id (the word before the colon), where it comes from and whether it is installed:\n```\n.venv/bin/harness entries list | less\n```\n```\ncodex: Codex CLI -- Make this change to my code\n  from https://github.com/openai/codex rust-v0.171.0 (Apache-2.0)\n  area: main\n  installed: no\n```'),
     T('**Sign in to Claude Code.** In Settings, Models, the Claude card’s **Sign in with Claude** shows the command for this computer, with **Copy command**. Haskap builds it for this installation (its own copy of Claude Code and its own Claude settings folder), so copy it rather than typing it. Paste it in the terminal and press Enter. Open the address Claude Code prints, sign in on Anthropic’s page and, if the page shows a code, paste it at Claude Code’s prompt. Then choose **Check sign-in** on the card.'),

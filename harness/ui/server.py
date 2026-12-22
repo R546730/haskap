@@ -1288,6 +1288,29 @@ class UIState:
         return {**public, "attempt": attempt if attempt.get("status") == "pending" else None,
                 "settings_url": copilot_signin.SETTINGS_URL}
 
+    # Handles Antigravity actions (harness.subscription.antigravity_signin): signin/check (after the
+    # person signed in in a terminal: whether the CLI is signed in with Google, and its models),
+    # signin/refresh and signin/disconnect (its own sign-out). Nothing here returns a credential.
+    # Returns: {"ok", "account", "signin"}; a CLI that cannot run here is ok False with its reason.
+    def antigravity_action(self, action: str, body: dict) -> dict:
+        from harness.providers import accounts, connections
+        from harness.subscription import antigravity_cli, antigravity_signin
+
+        try:
+            if action == "signin/disconnect":
+                out = accounts.disconnect("antigravity")
+                return {"ok": not out.get("error"), **out,
+                        "signin": connections._signin("antigravity")}
+            out = antigravity_signin.refresh(connect=action == "signin/check")
+        except antigravity_cli.Unavailable as exc:
+            return {"ok": False, "error": str(exc)[:300],
+                    "signin": connections._signin("antigravity")}
+        if action == "signin/check" and not out.get("connected"):
+            return {"ok": False, "error": "The Antigravity CLI is not signed in with Google yet: "
+                    "run the command in a terminal, then check again.", "account": out,
+                    "signin": connections._signin("antigravity")}
+        return {"ok": True, "account": out, "signin": connections._signin("antigravity")}
+
     # Handles GitHub Copilot actions (harness.subscription.copilot_signin): signin/start (the
     # GitHub Copilot CLI's own device-flow login on this computer), signin/cancel,
     # signin/disconnect (its own sign-out) and signin/refresh (the plan, models and usage as the
@@ -3158,6 +3181,14 @@ class Handler(BaseHTTPRequestHandler):
             # the Kimi Code CLI is made here, on the execution computer.
             action = path[len("/api/providers/kimi-code/"):]
             return self._json(200, self.state.kimi_code_action(action, body))
+
+        if path in ("/api/providers/antigravity/signin/check",
+                    "/api/providers/antigravity/signin/refresh",
+                    "/api/providers/antigravity/signin/disconnect"):
+            # The CLI's own sign-in is made in a terminal on the execution computer; these only
+            # read it (its status and models) or end it (its own sign-out).
+            action = path[len("/api/providers/antigravity/"):]
+            return self._json(200, self.state.antigravity_action(action, body))
 
         if path in ("/api/providers/copilot/signin/start", "/api/providers/copilot/signin/cancel",
                     "/api/providers/copilot/signin/disconnect",

@@ -15,7 +15,7 @@ installs exactly one size.
 
 | | Light | Medium | Full |
 |---|---|---|---|
-| Haskap, its sandbox and the model clients (Codex, Claude Code, the Kimi Code CLI, the GitHub Copilot CLI) | ✓ | ✓ | ✓ |
+| Haskap, its sandbox and the model clients (Codex, Claude Code, the Kimi Code CLI, the GitHub Copilot CLI, the Antigravity CLI) | ✓ | ✓ | ✓ |
 | Voice input, with the lightest speech model | ✓ | ✓ | ✓ |
 | Tool search's model | ✓ | ✓ | ✓ |
 | The catalog entries Haskap's own agents run on | ✓ | ✓ | ✓ |

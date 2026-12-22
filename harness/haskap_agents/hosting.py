@@ -25,7 +25,7 @@ from harness import providers
 HOST_ENTRY = {"claude-code": "claude-code", "chatgpt": "codex", "glm-coding": "claude-code"}
 RUNTIME_NAME = {"claude-code": "Claude Code", "chatgpt": "Codex CLI",
                 "glm-coding": "Claude Code (Z.ai settings)", "kimi-code": "Kimi Code CLI",
-                "copilot": "GitHub Copilot CLI"}
+                "copilot": "GitHub Copilot CLI", "antigravity": "Antigravity CLI"}
 # The plans other than the Claude plan (whose own client it is) on which Haskap's agents run on
 # Claude Code (non-free): declared exceptions (docs/guides/entries.md, "Free and non-free entries"),
 # each with why. A connection that is not a plan has its own (gateway.CLAUDE_CODE_ROUTES).

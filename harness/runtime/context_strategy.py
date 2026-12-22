@@ -394,6 +394,11 @@ def concrete(route_id: str, model: str, b: str, *, profile: str = "", mode: str 
             # Its documented output cap, at the model's own maximum (else the
             # CLI asks for its whole window).
             settings[KIMI_OUTPUT] = str(out)
+    elif runtime == "antigravity-cli":
+        # The Antigravity CLI keeps the conversation inside the window itself; it documents no
+        # setting for where (models.yaml).
+        words = (f"Whole {tokens(window)} window; the Antigravity CLI keeps the conversation "
+                 "inside it" + (" and Haskap sends less." if b == LEAN else "."))
     elif runtime == "copilot-cli":
         # The GitHub Copilot CLI compacts at its own documented point (80% of the window);
         # its documented setting (COPILOT_BACKGROUND_COMPACTION_THRESHOLD) is not set until seen to work (models.yaml).

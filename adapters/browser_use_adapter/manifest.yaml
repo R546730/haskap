@@ -226,6 +226,7 @@ models:
     kimi_sub: rehost
     glm_sub: rehost
     copilot_sub: rehost
+    antigravity_sub: rehost
 network:
   # Its jail reaches only the model proxy and the browser relay; the browser reaches the web
   # through its own way out (public addresses only, ports 80 and 443), never the entry.
