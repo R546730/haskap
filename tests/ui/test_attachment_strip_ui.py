@@ -3,7 +3,9 @@
 #   right (right to left in a right-to-left page), never stacked; a picture as its thumbnail (the PNG
 #   Haskap's confined reader made of it, from GET /api/attachments/<id>/picture with the session), any other file as a
 #   card whose long name is cut short; its Remove at the card's inline end. A file that is not a
-#   picture has no picture to fetch. Screenshots with HASKAP_TEST_SHOTS (its "attachment-strip" folder).
+#   picture has no picture to fetch. A picture still being read is its tile with Haskap's two turning
+#   rings, no words; another file still uploading or being read has the small rings beside its
+#   words. Screenshots with HASKAP_TEST_SHOTS (its "attachment-strip" folder).
 # Used by: pytest browser runs, one file at a time (the journey world's real UI on its stand-ins).
 
 from __future__ import annotations
@@ -78,6 +80,49 @@ def test_files_sit_side_by_side_with_a_picture_as_its_thumbnail(journey, tmp_pat
         rtl = page.js(LAYOUT)
         assert len(set(rtl["tops"])) == 1 and rtl["lefts"] == sorted(rtl["lefts"], reverse=True), rtl
         assert rtl["remove"] == ["left"] * 3, rtl
+        assert page.errors == [], page.errors
+    finally:
+        page.close()
+
+
+# The draft's three files held where drawFiles finds them: a picture and a text file still being
+# read, and a file still uploading (no record yet).
+BUSY = """
+const where = whereNow();
+fileRecs.set('att-pic', {id: 'att-pic', name: 'photo.png', kind: 'image', state: 'processing'});
+fileRecs.set('att-txt', {id: 'att-txt', name: 'notes.txt', kind: 'text', state: 'processing'});
+fileRecs.delete('att-up');
+setDraftFiles(where, ['att-pic', 'att-txt', 'att-up'], []); drawFiles();
+const cards = [...document.querySelectorAll('#files [data-part=attachment]')];
+const rings = c => c.querySelectorAll('.ui-arc-a, .ui-arc-b').length;
+const wait = cards[0].querySelector('[data-part=attachment-reading]');
+const spin = wait && getComputedStyle(wait.querySelector('.ui-arc-a')).animationName;
+return {pic: cards[0].classList.contains('pic'), picText: cards[0].innerText.trim().replace('✕', '').trim(),
+  picRings: rings(cards[0]), role: wait && wait.getAttribute('role'), label: wait && wait.getAttribute('aria-label'),
+  spin, size: wait && Math.round(wait.querySelector('.ui-arc-a').getBoundingClientRect().width),
+  txt: [cards[1].querySelector('.fstate').innerText, rings(cards[1])],
+  up: [cards[2].querySelector('.fstate').innerText, rings(cards[2])],
+  removes: cards.map(c => !!c.querySelector(':scope > .icon'))}"""
+
+
+def test_a_picture_being_read_shows_the_turning_rings_not_words(journey, tmp_path):
+    from tests.support.browser import Page
+
+    page = Page(tmp_path / "chrome", width=1280, height=900)
+    try:
+        signin.open_signed_in(page, journey, "/")
+        page.js("await until(() => document.getElementById('input'), 30000); return 1")
+        got = page.js(BUSY)
+        # The picture's tile: Haskap's two turning rings, no words on it, its name and "Reading…" said
+        # to a screen reader; its Remove still there.
+        assert got["pic"] and got["picText"] == "" and got["picRings"] == 2, got
+        assert got["role"] == "status" and got["label"] == "photo.png · Reading…", got
+        assert got["spin"] == "ui-arc-spin" and got["size"] == 34, got
+        # Any other file keeps its words, with the small rings beside them.
+        assert got["txt"] == ["Reading…", 2] and got["up"] == ["Uploading…", 2], got
+        assert got["removes"] == [True] * 3, got
+        if SHOTS.name:
+            page.shot(SHOTS / "reading-1280.png")
         assert page.errors == [], page.errors
     finally:
         page.close()
