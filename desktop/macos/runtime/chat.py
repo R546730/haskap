@@ -108,22 +108,36 @@ def normalize(body: object) -> dict:
     return result
 
 
+# Sends ``sig`` to the CLI's own process group (start_new_session in run_text makes it private to
+#   this call). macOS refuses a group whose only member has exited but is not reaped yet (EPERM):
+#   then the process itself is reaped or, still running, signalled alone; nothing else is.
+# Returns: False when there is nothing left to signal.
+def _signal_group(process, sig: int) -> bool:
+    try:
+        os.killpg(process.pid, sig)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        try:
+            process.wait(timeout=0.2)
+            return False
+        except subprocess.TimeoutExpired:
+            process.send_signal(sig)
+            return True
+
+
+# Stops the CLI of one call: SIGTERM to its process group, then SIGKILL after 2 s. Never looks up
+#   other processes by executable name or terminates a shared CLI.
 def _stop_process(process) -> None:
     if process.poll() is not None:
         return
-    # start_new_session below makes this process group private to this call.
-    # Never look up other processes by executable name or terminate a shared CLI.
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
+    if not _signal_group(process, signal.SIGTERM):
         return
     try:
         process.wait(timeout=2)
     except subprocess.TimeoutExpired:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        _signal_group(process, signal.SIGKILL)
         process.wait(timeout=5)
 
 
