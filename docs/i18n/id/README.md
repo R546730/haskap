@@ -101,7 +101,7 @@ Buka **Haskap OSS** dari menu aplikasi Anda. Saat pertama kali dimulai, aplikasi
 menanyakan ukuran yang akan diinstal (**Light**, **Medium**, atau **Full**); tidak ada yang diinstal sampai Anda
 memilih. Kemudian aplikasi meminta Anda menyiapkan pemilik. Untuk menghapusnya: `sudo apt remove haskap-desktop`.
 
-**Light** adalah cicipan pertama katalog, **Medium**, bawaannya, menambahkan alat sehari-hari dari setiap rak, dan **Full** berisi semua entri. [Ukuran instalasi](../../install/sizes.md) mencantumkan entri di setiap ukuran dan ruang disk yang dipakai masing-masing.
+[Ukuran instalasi](../../install/sizes.md) mencantumkan entri di setiap ukuran dan ruang disk yang dipakai masing-masing.
 
 ### Aplikasi Mac
 

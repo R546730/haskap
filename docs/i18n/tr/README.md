@@ -99,7 +99,7 @@ Uygulama menünüzden **Haskap OSS**'yi açın. İlk başlatmada bu bilgisayarı
 hangi boyutun yükleneceğini sorar (**Light**, **Medium** veya **Full**); siz seçene kadar hiçbir şey
 yüklenmez. Ardından sahibi kurmanızı ister. Kaldırmak için: `sudo apt remove haskap-desktop`.
 
-**Light**, kataloğun ilk tadımıdır; varsayılan olan **Medium**, her raftan günlük araçları ekler; **Full** ise tüm girdilerdir. [Kurulum boyutları](../../install/sizes.md), her boyuttaki girdileri ve her birinin kapladığı disk alanını listeler.
+[Kurulum boyutları](../../install/sizes.md), her boyuttaki girdileri ve her birinin kapladığı disk alanını listeler.
 
 ### Mac uygulaması
 

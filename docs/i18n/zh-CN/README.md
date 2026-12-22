@@ -86,7 +86,7 @@ sudo apt install ./Haskap-0.7.0-alpha.1-linux-amd64.deb
 （**Light**、**Medium** 或 **Full**）；在你做出选择之前不会安装任何东西。随后它会请你设置所有者。
 卸载方法：`sudo apt remove haskap-desktop`。
 
-**Light** 是目录的初次体验，默认的 **Medium** 加入每个货架上的日常工具，**Full** 则是全部条目。[安装规模](../../install/sizes.md)列出了每种规模包含的条目和各自占用的磁盘空间。
+[安装规模](../../install/sizes.md)列出了每种规模包含的条目和各自占用的磁盘空间。
 
 ### Mac 应用
 

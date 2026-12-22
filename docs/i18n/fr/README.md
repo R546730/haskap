@@ -105,7 +105,7 @@ Ouvrez **Haskap OSS** depuis le menu des applications. Au premier démarrage, il
 demande quelle taille installer (**Light**, **Medium** ou **Full**) ; rien n'est installé tant que vous n'avez pas
 choisi. Il vous demande ensuite de configurer le propriétaire. Pour le désinstaller : `sudo apt remove haskap-desktop`.
 
-**Light** est un premier aperçu du catalogue, **Medium**, le choix par défaut, ajoute les outils du quotidien de chaque rayon, et **Full** contient toutes les entrées. [Tailles d'installation](../../install/sizes.md) liste les entrées de chaque taille et l'espace disque que chacune occupe.
+[Tailles d'installation](../../install/sizes.md) liste les entrées de chaque taille et l'espace disque que chacune occupe.
 
 ### Application Mac
 

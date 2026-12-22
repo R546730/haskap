@@ -98,7 +98,7 @@ Mở **Haskap OSS** từ menu ứng dụng. Ở lần khởi động đầu, nó
 hỏi bạn muốn cài kích thước nào (**Light**, **Medium** hoặc **Full**); không có gì được cài cho đến khi bạn
 chọn. Sau đó nó nhờ bạn thiết lập chủ sở hữu. Để gỡ: `sudo apt remove haskap-desktop`.
 
-**Light** là lần nếm thử đầu tiên của danh mục, **Medium**, mặc định, thêm các công cụ dùng hằng ngày của mọi kệ, còn **Full** là tất cả các mục. [Kích thước cài đặt](../../install/sizes.md) liệt kê các mục trong mỗi kích thước và dung lượng ổ đĩa mỗi kích thước chiếm.
+[Kích thước cài đặt](../../install/sizes.md) liệt kê các mục trong mỗi kích thước và dung lượng ổ đĩa mỗi kích thước chiếm.
 
 ### Ứng dụng Mac
 

@@ -103,7 +103,7 @@ Oder bauen Sie das Paket selbst aus einem Checkout des Quellcodes mit `make deb`
 fragt, welche Größe installiert werden soll (**Light**, **Medium** oder **Full**); installiert wird erst, wenn Sie
 gewählt haben. Danach bittet es Sie, den Eigentümer einzurichten. Zum Entfernen: `sudo apt remove haskap-desktop`.
 
-**Light** ist ein erster Eindruck vom Katalog, **Medium**, die Voreinstellung, fügt die Werkzeuge für jeden Tag aus jedem Regal hinzu, und **Full** ist jeder Eintrag. [Installationsgrößen](../../install/sizes.md) listet die Einträge jeder Größe und den Speicherplatz, den jede braucht.
+[Installationsgrößen](../../install/sizes.md) listet die Einträge jeder Größe und den Speicherplatz, den jede braucht.
 
 ### Mac-App
 
