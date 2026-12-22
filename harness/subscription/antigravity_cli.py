@@ -326,10 +326,15 @@ def command(*args: str, workdir: Path | None = None, sockets: list[Path] = (),
 # Returns: (its exit code, its output).
 # Errors: Unavailable when it cannot run or does not end within TIMEOUT_S.
 def run(*args: str, timeout: float = TIMEOUT_S) -> tuple[int, str]:
+    from harness.runtime.run_env import subprocess_env
+
     prepare_home()
     argv = command(*args)
+    # (env() is built by subprocess_env already; passed through it at the spawn too.)
+    grant = {"GEMINI_API_KEY": "standin-key"} if local_only() and standin_model() else None
     try:
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env(),
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                           env=subprocess_env(env(), harness_tools=False, grant=grant),
                            cwd=str(work_root()), check=False)
     except subprocess.TimeoutExpired as exc:
         raise Unavailable(f"the Antigravity CLI did not answer `{' '.join(args)}` within "

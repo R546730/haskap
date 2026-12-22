@@ -46,7 +46,9 @@ import time
 import uuid
 from pathlib import Path
 
+from harness.paths import local_only
 from harness.runtime import file_lock, run_control
+from harness.runtime.run_env import subprocess_env
 from harness.subscription import antigravity_cli as cli
 from harness.subscription import classify
 from harness.subscription.codex_runtime import (
@@ -165,9 +167,15 @@ class AntigravityRuntime:
             if self._cut:
                 raise RuntimeUnavailable("the connection was turned off")
             try:
+                # (cli.env is built by subprocess_env already; passed through it at the spawn
+                # too, with the stand-in model's placeholder key its only credential.)
+                grant = ({"GEMINI_API_KEY": "standin-key"}
+                         if local_only() and cli.standin_model() else None)
                 self.proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                              stderr=subprocess.PIPE, text=True, bufsize=1,
-                                             env=cli.env(**extra), cwd=str(self.workdir),
+                                             env=subprocess_env(cli.env(**extra),
+                                                                harness_tools=False, grant=grant),
+                                             cwd=str(self.workdir),
                                              start_new_session=True)
             except OSError as exc:
                 raise RuntimeUnavailable(f"the Antigravity CLI did not start: {exc}") from exc
