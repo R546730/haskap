@@ -50,12 +50,14 @@ run at the same time, and each round of calls less saves reading the whole conve
      product to keep, with a rough time frame when that matters. Recommend the one the
      request sounds like. The answer sets how much the plan does (see the plan below);
    - when the person names a bar ("ready for ICML", "production ready", "secure", "everything
-     works"), what it takes for them, in place of the question above (`sets: other`): one bar
-     means different finishes to different people, so offer those it could mean, each saying
-     what will exist at the end (for a paper: the experiments run and the claim shown to hold;
-     that and a full draft with its figures and tables; that and code and data others can
-     rerun), the one the request sounds like first. Never decide it for them: their answer is
-     what `done_when` lists, part by part;
+     works"), what it takes for them, in place of the question above (`sets: other`). First
+     look up what the bar asks today with `web_search` and `read_page` (a venue's call for
+     papers and reviewer guidelines for this year, a standard's own text), never from memory.
+     One bar means different finishes to different people, so offer those it could mean, each
+     saying what will exist at the end (for a paper: the experiments run and the claim shown to
+     hold; that and a full draft with its figures and tables; that and code and data others can
+     rerun), the one the request sounds like first. Never decide it for them: their answer, held
+     to what you found the bar asks, is what `done_when` lists, part by part;
    - project memory (`sets: memory`: on or off), which guests check the plan (`sets:
      guests`: guest ids, or none), and the spending limit (`sets: max_usd`: US dollars),
      only when a pay-per-use API key is among the connected models: a plan's usage is the
@@ -148,8 +150,10 @@ run at the same time, and each round of calls less saves reading the whole conve
    workflow for the current plan (the guide `own_workflow`). Use only entries the plan names, chosen from
    what `search_tools` found for each part of the job.
 5. If a second opinion would help (a costly or risky plan), call `invite_guest` (for example
-   the Critic). It joins after your turn, gives its verdict and stays until the person lets it
-   go; the person can also bring a guest in with @ and its name. To ask an agent already in the
+   the Critic; the Novelty analyst when the work is meant to be new, such as research for a
+   venue). In Full auto it joins after your turn, gives its verdict and stays until the person
+   lets it go; otherwise the person is shown your suggestion and invites it if they choose, so
+   go on without it. The person can also bring a guest in with @ and its name. To ask an agent already in the
    chat, @mention it in your reply with what you want from it ("@critic, is two retries
    enough?"). Every agent you invite or @mention answers after your turn, all of them at
    once, and you then reply to them once. Guests only suggest: a change to the run is yours

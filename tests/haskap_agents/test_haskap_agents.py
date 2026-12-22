@@ -52,6 +52,14 @@ TASK = {"title": "Fix the login bug", "goal": "Users can log in again",
 _KEY_BILLED = planner._key_billed
 
 
+# The approval mode is Full auto: Haskap invites guests itself (else it suggests them).
+@pytest.fixture
+def full_auto(monkeypatch):
+    from harness.runtime import approval_settings
+
+    monkeypatch.setattr(approval_settings, "current", lambda: {"mode": "full_auto"})
+
+
 # These tests ask a spending limit: a pay-per-use key is taken as connected unless a test says
 # otherwise. Their plans name entries: each is taken as installed (what Haskap asks about one that
 # is not: tests/haskap_agents/test_install_questions.py).
@@ -325,7 +333,7 @@ def test_answers_are_the_persons_message_and_set_up_the_run(tmp_path):
         planner.answer_survey(view["id"], [{"choice": 0}] * 4, root=tmp_path, opener=op)
 
 
-def test_rejecting_the_questions_is_a_system_line_and_haskap_asks_why(tmp_path):
+def test_rejecting_the_questions_is_a_system_line_and_haskap_asks_why(tmp_path, full_auto):
     op, made = opener([[("call", "ask_questions", SURVEY), ("text", "?")]],
                       [[("call", "give_verdict", {"verdict": "concerns", "summary":
                                                   "It assumed a web build."}), ("text", "ok")]])
@@ -371,7 +379,7 @@ def test_a_plan_naming_what_the_catalog_does_not_have_is_refused_and_fixed(tmp_p
     assert not made[0].results[1]["isError"] and view["task"]["version"] == 1
 
 
-def test_haskap_invites_a_guest_which_speaks_stays_and_is_replied_to(tmp_path, acting_on):
+def test_haskap_invites_a_guest_which_speaks_stays_and_is_replied_to(tmp_path, acting_on, full_auto):
     verdict = {"verdict": "concerns", "summary": "No rollback.", "points": ["add one"]}
     op, made = opener([[("call", "propose_task", TASK),
                         ("call", "invite_guest", {"guest": "critic", "why": "risky change"}),
@@ -392,6 +400,44 @@ def test_haskap_invites_a_guest_which_speaks_stays_and_is_replied_to(tmp_path, a
     # It stays in the group chat until the person lets it go.
     assert made[1].texts[0].endswith("risky change")
     assert [g["id"] for g in view["guests"]] == ["critic"]
+
+
+# Outside Full auto Haskap's invitation is a suggestion: the chat shows it with its reason, nobody
+#   joins, and Haskap is told to go on. Chosen (Invite), the guest comes as one Haskap invited does:
+#   asked that reason, it gives its verdict and stays, and Haskap replies to it; a suggestion is
+#   taken once.
+def test_outside_full_auto_haskap_suggests_a_guest_and_the_person_invites_it(tmp_path, acting_on):
+    verdict = {"verdict": "concerns", "summary": "Close to prior work.", "points": ["cite it"]}
+    op, made = opener([[("call", "propose_task", TASK),
+                        ("call", "invite_guest", {"guest": "novelty", "why": "is the claim new?"}),
+                        ("call", "invite_guest", {"guest": "novelty", "why": "again"}),
+                        ("text", "Proposed.")]],
+                      [[("call", "give_verdict", verdict), ("text", "A 2025 paper did most of it.")]])
+    view = planner.start("x", CLAUDE, root=tmp_path, opener=op)
+    cid = view["id"]
+    assert "Suggested: the person is shown it" in made[0].results[1]["content"][0]["text"]
+    assert _error(made[0].results[2]) == (True, "The Novelty analyst is suggested already: the person decides.")
+    [line] = [m for m in view["messages"] if m.get("suggest")]
+    assert line["suggest"] == {"guest": "novelty", "name": "Novelty analyst", "why": "is the claim new?"}
+    assert view["guests"] == [] and view["invites"] == []
+    made[0].turns.append([("text", "Good: I add a comparison with that paper.")])
+    view = groupchat.take_suggestion(cid, "novelty", root=tmp_path, opener=op)
+    said = [(m["who"], m["text"]) for m in view["messages"]]
+    assert ("guest", "A 2025 paper did most of it.") in said
+    assert said[-1] == ("planner", "Good: I add a comparison with that paper.")
+    assert made[1].texts[0].endswith("is the claim new?")
+    assert [g["id"] for g in view["guests"]] == ["novelty"] and view["suggestions"][0]["taken"]
+    with pytest.raises(conversation.AgentError):
+        groupchat.take_suggestion(cid, "novelty", root=tmp_path, opener=op)
+
+
+# The Novelty analyst is told its role in Haskap's words, then searches with its catalog skill.
+def test_the_novelty_analyst_has_its_role_and_its_catalog_skill():
+    g = groupchat.GUESTS["novelty"]
+    said = groupchat.frame(g)
+    assert said.startswith("# Guest in a Haskap planning chat: Novelty analyst")
+    assert "## Your role: is this new, and new enough?" in said and "<!--" not in said
+    assert (g.entry, g.skill) == ("scientific-skills", "paper-lookup")
 
 
 # Haskap asks an agent already here by @mentioning it in its reply: the agent answers it (told

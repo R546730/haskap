@@ -2666,5 +2666,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "सिर्फ़ Haskap के टूल: कैटलॉग पढ़ना, वेब पर खोजना, सहायकों से पूछना और अपना निर्णय देना।",
  "Search the web": "वेब पर खोजना",
  "the report's sources{#shown on the call's stage}": "रिपोर्ट के स्रोत",
- "Paused before {step}, for Haskap's change to the plan.": "{step} से पहले रुका, Haskap के योजना बदलने के लिए।"
+ "Paused before {step}, for Haskap's change to the plan.": "{step} से पहले रुका, Haskap के योजना बदलने के लिए।",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "पहले से प्रकाशित सबसे क़रीबी काम ढूँढता है, ठीक-ठीक बताता है कि यह काम उसमें क्या जोड़ता है, और क्या यह उस स्तर तक पहुँचता है जिसका लक्ष्य है।"
 }

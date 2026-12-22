@@ -5353,5 +5353,6 @@
  "Haskap drives the run": "Haskap conduce la ejecución",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "Después de cada paso, Haskap compara el resultado con tu objetivo. Puede dejar una nota al siguiente paso, cambiar el resto del plan o detenerse.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "En modo totalmente automático hace los cambios por sí mismo y sube los límites de la ejecución cuando hace falta. Si no, la ejecución se pausa y te pregunta.",
- "Your goal and the checks at the end never change.": "Tu objetivo y las comprobaciones finales nunca cambian."
+ "Your goal and the checks at the end never change.": "Tu objetivo y las comprobaciones finales nunca cambian.",
+ "Haskap suggests inviting {name}": "Haskap sugiere invitar a {name}"
 }

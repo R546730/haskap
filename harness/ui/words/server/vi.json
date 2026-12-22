@@ -2663,5 +2663,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Chỉ các công cụ của Haskap: đọc danh mục, tìm kiếm trên web, hỏi trợ thủ và đưa ra đánh giá.",
  "Search the web": "Tìm kiếm trên web",
  "the report's sources{#shown on the call's stage}": "các nguồn của báo cáo",
- "Paused before {step}, for Haskap's change to the plan.": "Tạm dừng trước {step}, để Haskap thay đổi kế hoạch."
+ "Paused before {step}, for Haskap's change to the plan.": "Tạm dừng trước {step}, để Haskap thay đổi kế hoạch.",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Tìm công trình đã công bố gần nhất, nói chính xác công trình này bổ sung gì cho nó, và liệu điều đó có đạt mức mà nó nhắm tới hay không."
 }

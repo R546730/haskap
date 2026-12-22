@@ -5344,5 +5344,6 @@
  "Haskap drives the run": "Haskap 驾驭运行",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "每一步之后，Haskap 都会将结果与你的目标对照。它可以给下一步留备注、更改计划的其余部分，或者停止。",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "在全自动模式下，它会自行更改，并在需要时提高运行的上限。其他模式下，运行会暂停并询问你。",
- "Your goal and the checks at the end never change.": "你的目标和最后的检查永远不会变。"
+ "Your goal and the checks at the end never change.": "你的目标和最后的检查永远不会变。",
+ "Haskap suggests inviting {name}": "Haskap 建议邀请 {name}"
 }

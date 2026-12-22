@@ -5353,5 +5353,6 @@
  "Haskap drives the run": "Haskap يقود التشغيل",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "بعد كل خطوة يقارن Haskap النتيجة بهدفك. ويمكنه ترك ملاحظة للخطوة التالية أو تغيير بقية الخطة أو التوقف.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "في الوضع التلقائي الكامل يُجري التغييرات بنفسه ويرفع حدود التشغيل عند الحاجة. وفي غير ذلك يتوقف التشغيل مؤقتًا ويسألك.",
- "Your goal and the checks at the end never change.": "هدفك والفحوص في النهاية لا تتغيّر أبدًا."
+ "Your goal and the checks at the end never change.": "هدفك والفحوص في النهاية لا تتغيّر أبدًا.",
+ "Haskap suggests inviting {name}": "يقترح Haskap دعوة {name}"
 }

@@ -5353,5 +5353,6 @@
  "Haskap drives the run": "Haskap מוביל את ההרצה",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "אחרי כל שלב Haskap משווה את התוצאה למטרה שלכם. הוא יכול להשאיר הערה לשלב הבא, לשנות את שאר התוכנית או לעצור.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "במצב אוטומטי מלא הוא מבצע שינויים בעצמו ומעלה את מגבלות ההרצה כשצריך. אחרת ההרצה מושהית ושואלת אתכם.",
- "Your goal and the checks at the end never change.": "המטרה שלכם והבדיקות בסוף אף פעם לא משתנות."
+ "Your goal and the checks at the end never change.": "המטרה שלכם והבדיקות בסוף אף פעם לא משתנות.",
+ "Haskap suggests inviting {name}": "Haskap מציע להזמין את {name}"
 }

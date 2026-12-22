@@ -5344,5 +5344,6 @@
  "Haskap drives the run": "Haskap रन को चलाता है",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "हर चरण के बाद Haskap नतीजे को आपके लक्ष्य से मिलाता है। वह अगले चरण के लिए नोट छोड़ सकता है, बाकी योजना बदल सकता है, या रुक सकता है।",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "पूरी तरह ऑटो में वह ख़ुद बदलाव करता है और ज़रूरत पड़ने पर रन की सीमाएँ बढ़ाता है। नहीं तो रन रुककर आपसे पूछता है।",
- "Your goal and the checks at the end never change.": "आपका लक्ष्य और अंत की जाँचें कभी नहीं बदलतीं।"
+ "Your goal and the checks at the end never change.": "आपका लक्ष्य और अंत की जाँचें कभी नहीं बदलतीं।",
+ "Haskap suggests inviting {name}": "Haskap {name} को आमंत्रित करने का सुझाव देता है"
 }

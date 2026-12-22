@@ -5344,5 +5344,6 @@
  "Haskap drives the run": "Haskap điều khiển lượt chạy",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "Sau mỗi bước, Haskap so sánh kết quả với mục tiêu của bạn. Nó có thể để lại ghi chú cho bước tiếp theo, thay đổi phần còn lại của kế hoạch hoặc dừng lại.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "Ở chế độ tự động hoàn toàn, nó tự thay đổi và nâng các giới hạn của lượt chạy khi cần. Ở các chế độ khác, lượt chạy tạm dừng và hỏi bạn.",
- "Your goal and the checks at the end never change.": "Mục tiêu của bạn và các bước kiểm tra cuối cùng không bao giờ thay đổi."
+ "Your goal and the checks at the end never change.": "Mục tiêu của bạn và các bước kiểm tra cuối cùng không bao giờ thay đổi.",
+ "Haskap suggests inviting {name}": "Haskap đề xuất mời {name}"
 }

@@ -7,7 +7,7 @@ are three kinds:
   task with catalog entries and makes the workflow that runs it
   ([entries.md](entries.md#haskaps-own-agents)).
 * **Built-in guests**, which join a conversation when you @mention them: the Critic, the Red
-  team, the Assumption auditor and the Reviewer.
+  team, the Assumption auditor, the Novelty analyst and the Reviewer.
 * **Your own agents** ([Custom agents](#custom-agents)), made in a conversation with Haskap.
 
 Every agent and every saved workflow is a card on **Agents & workflows** in the sidebar. Each
@@ -22,9 +22,14 @@ the first agent joins. Every install size installs the entries the guests need
 A guest is a host agent given one skill from the catalog: the Critic runs Premortem's
 premortem skill, the Red team and the Assumption auditor run PM Claude Skills' red-team-review
 and assumption-audit, the Reviewer runs Scientific Skills' scientific-critical-thinking
-(`harness/haskap_agents/groupchat.py`). A guest comes in when you @mention it (or type
-`/invite Critic`) or when Haskap invites it, and stays until it leaves: × on its chip,
-"@critic you can go" or "everyone can go".
+(`harness/haskap_agents/groupchat.py`). The Novelty analyst runs Scientific Skills' paper-lookup
+to find the closest published work, with a short role of Haskap's own
+(`harness/haskap_agents/skills/guests/novelty.md`): what the work adds to that, whether it clears
+the bar it is aimed at, and the strongest case against it. A guest comes in when you @mention it
+(or type `/invite Critic`) or when Haskap invites it, and stays until it leaves: × on its chip,
+"@critic you can go" or "everyone can go". Haskap invites a guest by itself only in Full auto;
+in the other approval modes it suggests one in the chat, with its reason and **Invite**, and the
+guest comes only if you choose it.
 
 Guests advise only. Each turn is a new session that sees the task, its plan and the
 alternatives, the facts Haskap verified about the project, who else is in the chat with each

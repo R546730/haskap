@@ -5,7 +5,8 @@
 #   list has Haskap first, then each agent with its model and Remove, with no topic line (an agent's area is what it is, never claimed); a message sent while an agent
 #   is still answering stops it (Send works while it speaks) and a quiet line says "Critic stopped
 #   to let you speak"; Remove makes the agent leave with the quiet line "Reviewer left · you
-#   removed it". At 1280 and 390 wide, light and dark, with no sideways scroll. Screenshots of
+#   removed it"; outside Full auto Haskap's invitation is a suggestion with Invite, and the guest
+#   comes only when chosen. At 1280 and 390 wide, light and dark, with no sideways scroll. Screenshots of
 #   the button, its list and the quiet lines (HASKAP_TEST_SHOTS, group-chat).
 # Used by: pytest browser runs, one file at a time; no model or provider is contacted (Haskap's
 #   and the agents' sessions are the planner stand-in: tests/support/planner_standin.py; the
@@ -174,6 +175,53 @@ def test_three_agents_the_button_and_the_quiet_lines(chat, tmp_path, width, heig
         assert got["agents"] == ["haskap", "critic", "red-team"], got
         assert got["label"] == "In this chat: 2 agents" and not got["side"], got
         _shots(page, "left-line", width)
+        assert not page.errors, page.errors
+    finally:
+        ctl.holding.clear()
+        page.close()
+
+
+SUGGESTED = """
+await until(() => document.querySelector('[data-part=np-suggest]'), 20000);
+const c = document.querySelector('[data-part=np-suggest]');
+c.scrollIntoView({block: 'center'});
+return {words: c.innerText.replace(/\\s+/g, ' ').trim(), role: c.getAttribute('role'),
+  invite: !!c.querySelector('[data-part=np-suggest-invite]'), side: document.documentElement.scrollWidth > innerWidth + 1}
+"""
+
+
+# Outside Full auto Haskap's invitation is a suggestion in the chat: its reason and Invite. Nobody
+# joins until the person chooses it; then the Novelty analyst answers Haskap's reason, and the
+# suggestion stays without its button.
+@pytest.mark.parametrize("width,height", SIZES)
+def test_haskaps_suggested_guest_comes_when_you_choose_invite(chat, tmp_path, width, height):
+    page = Page(tmp_path / f"chrome-{width}", width=width, height=height)
+    ctl = chat["ctl"]
+    try:
+        ctl.queue.append([("call", "propose_task", TASK),
+                          ("call", "invite_guest", {"guest": "novelty", "why": "Is the claim new?"}),
+                          ("text", "Proposed.")])
+        _start(page, chat["world"])
+        cid = page.js("const r = await post('/api/agents/planner', {request: 'Make my paper ready for ICML', connection: '"
+                      + CLAUDE + "'}); location.hash = '#planner/' + r.id;"
+                      " await until(async () => !(await api('/api/agents/c/' + r.id)).speaking, 30000); return r.id")
+        got = page.js(SUGGESTED)
+        assert got["words"] == "Haskap suggests inviting Novelty analyst Is the claim new? Invite", got
+        assert got["role"] == "group" and got["invite"] and not got["side"], got
+        assert _conv(cid).doc["guests"] == []
+        _shots(page, "suggested", width)
+        ctl.queue.append([("call", "give_verdict", {"verdict": "concerns", "summary": "Close to prior work."}),
+                          ("text", "A 2025 paper did most of it.")])
+        page.click("[data-part=np-suggest-invite]")
+        page.js("await until(async () => { const v = await api('/api/agents/c/" + cid + "');"
+                " return !v.speaking && v.messages.some(m => m.who === 'guest'); }, 30000);"
+                " if (typeof npRefresh === 'function') npRefresh();"
+                " await until(() => !document.querySelector('[data-part=np-suggest-invite]')"
+                " && [...document.querySelectorAll('[data-part=np-messages] .np-msg[data-who=guest]')]"
+                ".some(m => /A 2025 paper/.test(m.innerText)), 20000); return 1")
+        said = page.js("return [...document.querySelectorAll('[data-part=np-messages] > *')].map(x => x.innerText.replace(/\\s+/g, ' ').trim())")
+        assert any("A 2025 paper did most of it." in t for t in said), said
+        assert [g["id"] for g in _conv(cid).doc["guests"]] == ["novelty"]
         assert not page.errors, page.errors
     finally:
         ctl.holding.clear()

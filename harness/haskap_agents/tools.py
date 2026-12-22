@@ -553,8 +553,9 @@ def planner_tools(conv, connection: str | None) -> list[Spec]:
             "the current plan, using only the entries it names. Fix what a "
             "refusal says and call again."), WORKFLOW_SCHEMA, conv.propose_workflow),
         Spec("invite_guest", (
-            "Invite a guest (such as the Critic) to check the plan: it joins "
-            "after this turn, gives its verdict and stays; then you reply to it."), GUEST_SCHEMA, conv.invite_guest),
+            "Invite a guest (such as the Critic) to check the plan: in Full auto it joins "
+            "after this turn, gives its verdict and stays, then you reply to it; otherwise the "
+            "person is shown your suggestion and decides."), GUEST_SCHEMA, conv.invite_guest),
     ]
 
 

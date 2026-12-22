@@ -2666,5 +2666,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "أدوات Haskap فقط: قراءة الكتالوج والبحث في الويب وسؤال المساعدين وإعطاء حكمه.",
  "Search the web": "البحث في الويب",
  "the report's sources{#shown on the call's stage}": "مصادر التقرير",
- "Paused before {step}, for Haskap's change to the plan.": "متوقف مؤقتًا قبل {step}، من أجل تغيير Haskap للخطة."
+ "Paused before {step}, for Haskap's change to the plan.": "متوقف مؤقتًا قبل {step}، من أجل تغيير Haskap للخطة.",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "يجد أقرب عمل منشور، ويقول بالضبط ما يضيفه هذا العمل إليه، وهل يبلغ ذلك المستوى الذي يستهدفه."
 }

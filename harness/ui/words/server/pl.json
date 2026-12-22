@@ -3023,5 +3023,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Tylko narzędzia Haskapa: czytanie katalogu, szukanie w internecie, pytanie pomocników i wydanie werdyktu.",
  "Search the web": "Szukać w internecie",
  "the report's sources{#shown on the call's stage}": "źródła raportu",
- "Paused before {step}, for Haskap's change to the plan.": "Wstrzymano przed krokiem {step}: Haskap zmienia plan."
+ "Paused before {step}, for Haskap's change to the plan.": "Wstrzymano przed krokiem {step}: Haskap zmienia plan.",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Znajduje najbliższą już opublikowaną pracę, mówi dokładnie, co ta praca do niej wnosi, i czy to wystarcza na poziom, do którego celuje."
 }

@@ -5344,5 +5344,6 @@
  "Haskap drives the run": "Haskap が実行を進める",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "各ステップの後、Haskap は結果をあなたの目標と照らし合わせます。次のステップにメモを残す、残りの計画を変更する、または停止することができます。",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "全自動では Haskap が自分で変更し、必要に応じて実行の上限も引き上げます。それ以外では実行が一時停止し、あなたに確認します。",
- "Your goal and the checks at the end never change.": "あなたの目標と最後のチェックは変わりません。"
+ "Your goal and the checks at the end never change.": "あなたの目標と最後のチェックは変わりません。",
+ "Haskap suggests inviting {name}": "Haskap は {name} を招くことを提案しています"
 }

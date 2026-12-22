@@ -2663,5 +2663,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Haskap의 도구만 씁니다: 카탈로그 읽기, 웹 검색, 도우미에게 묻기, 평가 내기.",
  "Search the web": "웹 검색",
  "the report's sources{#shown on the call's stage}": "보고서의 출처",
- "Paused before {step}, for Haskap's change to the plan.": "Haskap의 계획 변경을 위해 {step} 전에 일시 중지했습니다."
+ "Paused before {step}, for Haskap's change to the plan.": "Haskap의 계획 변경을 위해 {step} 전에 일시 중지했습니다.",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "이미 발표된 가장 가까운 연구를 찾고, 이 연구가 거기에 정확히 무엇을 더하는지, 그리고 그것이 목표로 하는 기준을 넘는지 말합니다."
 }

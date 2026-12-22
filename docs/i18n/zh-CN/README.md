@@ -47,7 +47,7 @@
 已被许多人使用和检验过的开源项目，并把它们串成一条流水线，由你在一场对话中运行。
 
 - **在运行任何东西之前先聊清楚。** 开启一场对话，@提及 智能体，先检验这个想法：Critic、**Red team**、
-  **Assumption auditor** 和 Reviewer，或者你自己创建的智能体。
+  **Assumption auditor**、**Novelty analyst** 和 Reviewer，或者你自己创建的智能体。
   在你开口之前，什么都不会开始（[智能体](../../guides/agents.md)）。
 - **用目录搭出的计划。** 描述你想要什么。Haskap 会询问它需要的信息，并从 112 个目录条目中提出一个工作流：
   编程智能体（OpenCode、Codex、OpenHands、Aider 等）、安全扫描器（Trivy、Gitleaks、OSV-Scanner、Opengrep）、

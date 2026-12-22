@@ -5344,5 +5344,6 @@
  "Haskap drives the run": "Haskap이 실행을 이끎",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "각 단계가 끝나면 Haskap이 결과를 목표와 비교합니다. 다음 단계에 메모를 남기거나, 나머지 계획을 변경하거나, 중지할 수 있습니다.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "완전 자동에서는 Haskap이 직접 변경하고 필요하면 실행의 한도도 올립니다. 그 외에는 실행을 일시 중지하고 물어봅니다.",
- "Your goal and the checks at the end never change.": "목표와 마지막 검사는 절대 바뀌지 않습니다."
+ "Your goal and the checks at the end never change.": "목표와 마지막 검사는 절대 바뀌지 않습니다.",
+ "Haskap suggests inviting {name}": "Haskap이 {name} 초대를 제안합니다"
 }

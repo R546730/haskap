@@ -2663,5 +2663,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Yalnızca Haskap'in araçları: kataloğu okumak, web'de aramak, yardımcılara sormak ve değerlendirmesini vermek.",
  "Search the web": "Web'de ara",
  "the report's sources{#shown on the call's stage}": "raporun kaynakları",
- "Paused before {step}, for Haskap's change to the plan.": "{step} öncesinde, Haskap'in plan değişikliği için duraklatıldı."
+ "Paused before {step}, for Haskap's change to the plan.": "{step} öncesinde, Haskap'in plan değişikliği için duraklatıldı.",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Daha önce yayımlanmış en yakın çalışmayı bulur, bu çalışmanın ona tam olarak ne kattığını ve bunun hedeflenen çıtayı aşıp aşmadığını söyler."
 }

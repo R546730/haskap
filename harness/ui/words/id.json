@@ -5344,5 +5344,6 @@
  "Haskap drives the run": "Haskap mengarahkan proses",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "Setelah setiap langkah, Haskap membandingkan hasilnya dengan tujuan Anda. Ia bisa meninggalkan catatan untuk langkah berikutnya, mengubah sisa rencana, atau berhenti.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "Dalam mode otomatis penuh, ia melakukan perubahan sendiri dan menaikkan batas proses bila perlu. Selain itu, proses dijeda dan bertanya kepada Anda.",
- "Your goal and the checks at the end never change.": "Tujuan Anda dan pemeriksaan di akhir tidak pernah berubah."
+ "Your goal and the checks at the end never change.": "Tujuan Anda dan pemeriksaan di akhir tidak pernah berubah.",
+ "Haskap suggests inviting {name}": "Haskap menyarankan mengundang {name}"
 }

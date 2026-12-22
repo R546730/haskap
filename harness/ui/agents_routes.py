@@ -59,6 +59,7 @@
 # POST /api/agents/c/<id>/survey {answers: [{choice} | {other}]}  answer Haskap's questions (202)
 # POST /api/agents/c/<id>/survey-reject                          reject them (202)
 # POST /api/agents/c/<id>/invite {guest, connection}             invite a guest (200 view)
+# POST /api/agents/c/<id>/invite {guest, suggested: true}         invite one Haskap suggested (202)
 # POST /api/agents/c/<id>/dismiss {guest}                        × on an agent's chip: it leaves
 #                                           (one speaking is stopped first; 200 view)
 # POST /api/agents/c/<id>/retry                                  retry the stopped turn (202)
@@ -1125,6 +1126,12 @@ def post(handler, path: str, body: dict) -> bool:
         refused = removed_guest_in("/invite " + text("guest"))
         if refused:
             handler._json(409, {"error": refused, "kind": "agent"})
+            return True
+        if body.get("suggested") is True:
+            # Haskap's suggestion, chosen: the guest is asked what Haskap gave as its reason, as
+            # one it invited is, and Haskap replies (groupchat.take_suggestion).
+            _background(lambda: groupchat.take_suggestion(cid, text("guest")), cid=cid)
+            handler._json(202, {"accepted": True})
             return True
         groupchat.invite(cid, text("guest"), connection=text("connection"))
     except Exception as exc:  # noqa: BLE001 - mapped by _error, re-raised when not ours

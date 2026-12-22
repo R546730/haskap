@@ -6379,5 +6379,6 @@
  "Haskap drives the run": "Haskap ведёт запуск",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "После каждого шага Haskap сверяет результат с вашей целью. Он может оставить заметку следующему шагу, изменить остаток плана или остановиться.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "В полностью автоматическом режиме он сам вносит изменения и при необходимости поднимает лимиты запуска. В остальных запуск приостанавливается и спрашивает вас.",
- "Your goal and the checks at the end never change.": "Ваша цель и проверки в конце никогда не меняются."
+ "Your goal and the checks at the end never change.": "Ваша цель и проверки в конце никогда не меняются.",
+ "Haskap suggests inviting {name}": "Haskap предлагает пригласить: {name}"
 }

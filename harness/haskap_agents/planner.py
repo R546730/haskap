@@ -1116,25 +1116,41 @@ class Planner(Conversation):
         return (f"Recorded agent version {version}; the person sees it now and saves it "
                 "(nothing is saved until they do)."), False
 
-    # invite_guest: Haskap invites a guest; it joins after this turn, speaks (its verdict) and
-    #   stays in the group chat, and Haskap then replies to its critique (harness.haskap_agents.groupchat
-    #   .follow_invites).
+    # invite_guest: in Full auto Haskap invites a guest; it joins after this turn, speaks (its
+    #   verdict) and stays in the group chat, and Haskap then replies to its critique
+    #   (harness.haskap_agents.groupchat.follow_invites). In the other approval modes it is a
+    #   suggestion the chat shows with Invite: the guest comes only when the person chooses it
+    #   (harness.haskap_agents.groupchat.take_suggestion).
     # Returns: (what the agent is told, is_error).
     def invite_guest(self, a: dict) -> tuple[str, bool]:
         from harness.catalog import agent_trash
         from harness.haskap_agents import groupchat
+        from harness.runtime import approval_settings
 
         g = groupchat.find(str(a.get("guest") or ""))
         # (A guest the person deleted is no guest here: harness.catalog.agent_trash.)
         if g is None or agent_trash.guest_removed(g.id):
             return (f"There is no guest {a.get('guest')!r}; guests: "
                     + ", ".join(x.name for x in agent_trash.guests()), True)
+        why = str(a.get("why") or "").strip()
         with self.mu:
             invites = self.doc.setdefault("invites", [])
-            if any(i["guest"] == g.id for i in invites):
+            suggested = self.doc.setdefault("suggestions", [])
+            if any(i["guest"] == g.id for i in invites) or any(
+                    x["id"] == g.id for x in self.doc.get("guests") or []):
                 return f"The {g.name} is invited already.", True
-            invites.append({"guest": g.id, "name": g.name, "why": str(a.get("why") or "")
-                            .strip(), "at": _now()})
+            alone = approval_settings.current().get("mode") == "full_auto"
+            if not alone:
+                if any(x["guest"] == g.id and not x.get("taken") for x in suggested):
+                    return f"The {g.name} is suggested already: the person decides.", True
+                suggested.append({"guest": g.id, "name": g.name, "why": why, "at": _now()})
+            else:
+                invites.append({"guest": g.id, "name": g.name, "why": why, "at": _now()})
+        if not alone:
+            self.add("system", f"Haskap suggests inviting {g.name}",
+                     suggest={"guest": g.id, "name": g.name, "why": why})
+            return (f"Suggested: the person is shown it with Invite, and the {g.name} joins only "
+                    "if they choose it. Go on without it."), False
         self.add("system", f"Haskap invited {g.name}")
         return (f"Invited; the {g.name} joins after your turn, gives its verdict and stays. "
                 "Then reply to its critique before you revise the plan."), False

@@ -6649,5 +6649,6 @@
  "Haskap drives the run": "Haskap prowadzi przebieg",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "Po każdym kroku Haskap porównuje wynik z twoim celem. Może zostawić notatkę następnemu krokowi, zmienić resztę planu albo się zatrzymać.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "W trybie w pełni automatycznym sam wprowadza zmiany i w razie potrzeby podnosi limity przebiegu. W pozostałych przebieg się wstrzymuje i pyta ciebie.",
- "Your goal and the checks at the end never change.": "Twój cel i końcowe kontrole nigdy się nie zmieniają."
+ "Your goal and the checks at the end never change.": "Twój cel i końcowe kontrole nigdy się nie zmieniają.",
+ "Haskap suggests inviting {name}": "Haskap proponuje zaprosić: {name}"
 }

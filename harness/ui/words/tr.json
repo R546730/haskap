@@ -5344,5 +5344,6 @@
  "Haskap drives the run": "Haskap çalıştırmayı yönetir",
  "After each step, Haskap checks what came out against your goal. It can leave the next step a note, change the rest of the plan, or stop.": "Her adımdan sonra Haskap sonucu hedefinizle karşılaştırır. Sonraki adıma not bırakabilir, planın kalanını değiştirebilir veya durabilir.",
  "In Full auto it makes changes itself and raises the run’s limits when it needs to. Otherwise the run pauses and asks you.": "Tam otomatikte değişiklikleri kendisi yapar ve gerektiğinde çalıştırmanın sınırlarını yükseltir. Diğer modlarda çalıştırma duraklar ve size sorar.",
- "Your goal and the checks at the end never change.": "Hedefiniz ve sondaki kontroller hiçbir zaman değişmez."
+ "Your goal and the checks at the end never change.": "Hedefiniz ve sondaki kontroller hiçbir zaman değişmez.",
+ "Haskap suggests inviting {name}": "Haskap {name} davet edilmesini öneriyor"
 }

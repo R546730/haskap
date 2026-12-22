@@ -2963,5 +2963,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "Только инструменты Haskap: чтение каталога, поиск в интернете, опрос помощников и вынесение вердикта.",
  "Search the web": "Искать в интернете",
  "the report's sources{#shown on the call's stage}": "источники отчёта",
- "Paused before {step}, for Haskap's change to the plan.": "Приостановлено перед шагом {step}: Haskap меняет план."
+ "Paused before {step}, for Haskap's change to the plan.": "Приостановлено перед шагом {step}: Haskap меняет план.",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "Находит самую близкую уже опубликованную работу, точно говорит, что эта работа к ней добавляет, и дотягивает ли это до планки, на которую она нацелена."
 }

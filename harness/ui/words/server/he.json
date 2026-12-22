@@ -2666,5 +2666,6 @@
  "Only Haskap's tools: reading the catalog, searching the web, asking helpers and giving its verdict.": "רק הכלים של Haskap: קריאת הקטלוג, חיפוש ברשת, שאלת עוזרים ומתן חוות הדעת שלו.",
  "Search the web": "לחפש ברשת",
  "the report's sources{#shown on the call's stage}": "המקורות של הדוח",
- "Paused before {step}, for Haskap's change to the plan.": "מושהה לפני {step}, לשינוי של Haskap בתוכנית."
+ "Paused before {step}, for Haskap's change to the plan.": "מושהה לפני {step}, לשינוי של Haskap בתוכנית.",
+ "Finds the closest work already published, says exactly what this work adds to it, and whether that clears the bar it is aimed at.": "מוצא את העבודה הקרובה ביותר שכבר פורסמה, אומר בדיוק מה העבודה הזו מוסיפה עליה, והאם זה עומד ברף שאליו היא מכוונת."
 }
