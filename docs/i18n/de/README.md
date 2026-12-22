@@ -74,11 +74,6 @@ starten.
   erstellen, die Sie oft erledigen, oder speichern Sie einen Workflow, der Ihnen gefällt. Erwähnen
   Sie Ihre Agenten per @ in jeder Unterhaltung, nutzen Sie sie als Schritte, und exportieren oder
   importieren Sie Agenten und Workflows, um sie zu teilen.
-- **Crews.** Teilen Sie eine Unterhaltung mit Menschen, denen Sie vertrauen, jeder auf seinem
-  eigenen Haskap, über eine Ende-zu-Ende-verschlüsselte Verbindung. Planen Sie gemeinsam und führen
-  Sie Schritte auf dem Haskap eines Teammitglieds unter dessen eigenen Kontrollen aus: Die Werkzeuge
-  und Computer mehrerer Menschen arbeiten wie eins, für ein Team oder einen Hackathon
-  ([Crews](../../guides/crews.md)).
 - **Ihre Modelle, Ihre Maschinen.** Nutzen Sie ein Claude-, ChatGPT-, GitHub-Copilot-, Kimi- oder
   GLM-Abo, einen API-Schlüssel, OpenRouter oder ein lokales Modell
   ([Modellanbieter](../../models/providers.md)). Lassen Sie Läufe auf diesem Computer laufen, in
@@ -108,7 +103,7 @@ Oder bauen Sie das Paket selbst aus einem Checkout des Quellcodes mit `make deb`
 fragt, welche Größe installiert werden soll (**Light**, **Medium** oder **Full**); installiert wird erst, wenn Sie
 gewählt haben. Danach bittet es Sie, den Eigentümer einzurichten. Zum Entfernen: `sudo apt remove haskap-desktop`.
 
-**Light** ist ein erster Eindruck vom Katalog: ein paar Einträge, die nur ein verbundenes Modell brauchen. **Medium**, die Voreinstellung, fügt die Werkzeuge für jeden Tag aus jedem Regal hinzu, und **Full** ist jeder Eintrag. Das Haskap-Team wählt Light und Medium von Hand aus; ein neuer Eintrag kommt in Full, bis er geprüft wurde. Siehe [Installationsgrößen](../../install/sizes.md).
+**Light** ist ein erster Eindruck vom Katalog, **Medium**, die Voreinstellung, fügt die Werkzeuge für jeden Tag aus jedem Regal hinzu, und **Full** ist jeder Eintrag. [Installationsgrößen](../../install/sizes.md) listet die Einträge jeder Größe und den Speicherplatz, den jede braucht.
 
 ### Mac-App
 
@@ -135,6 +130,20 @@ oder zu reparieren. `./setup.sh --required-only` überspringt die Katalogeinträ
    Code, den Haskap Ihnen per E-Mail schickt ([Anmeldung](../../install/access.md)).
 2. Verbinden Sie ein Modell unter **Settings, Models**.
 3. Beschreiben Sie in einer neuen Unterhaltung, was Sie wollen.
+
+## Genehmigungsmodi
+
+Haskap prüft, was ein Lauf gemacht hat, bevor etwas behalten wird. Der Genehmigungsmodus legt fest, wie viel Haskap tut, ohne Sie zu fragen. Sie wählen ihn über den Chip neben der Senden-Schaltfläche; **Fragen** ist die Voreinstellung.
+
+| | **Fragen** | **Prüfungen bestanden** | **Voll automatisch** |
+|---|---|---|---|
+| Behalten, was ein Lauf gemacht hat | fragt Sie | behält es, wenn jede Prüfung bestanden ist, sonst fragt es | behält es und sagt Ihnen, was die Prüfungen gefunden haben |
+| Den Plan eines Laufs ändern, während er läuft | fragt Sie | fragt Sie | ändert ihn und sagt es in der Unterhaltung |
+| Das Ausgabenlimit eines Laufs erhöhen, oder wie oft sein Plan sich ändern darf | fragt Sie | fragt Sie | erhöht es, wenn sich der Rest lohnt, und sagt es |
+| Push zu GitHub | fragt Sie | fragt Sie | fragt Sie |
+| Eine Aktion mit Risiko **Sehr hoch**: eine, die etwas postet, bezahlt oder nicht rückgängig zu machen ist | fragt Sie | fragt Sie | fragt Sie |
+
+In jedem Modus bleiben das Ziel und die Prüfungen am Ende, wie sie sind, und Ihr tägliches Ausgabenlimit für API-Schlüssel gilt. Ein neuer Modus gilt für jeden Lauf, dessen Prüfungen ab dann fertig werden ([Wie Haskap einen Lauf steuert](../../guides/workflows.md#haskap-drives-the-run)).
 
 ## Dokumentation
 

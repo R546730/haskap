@@ -72,10 +72,6 @@ os encadeia em um único pipeline que você executa a partir de uma conversa.
   tarefa que você faz com frequência, ou salve um fluxo de trabalho de que você gostou. Mencione
   seus agentes com @ em qualquer conversa, use-os como etapas e exporte ou importe agentes e fluxos
   de trabalho para compartilhá-los.
-- **Equipes.** Compartilhe uma conversa com pessoas de confiança, cada uma no seu próprio Haskap,
-  por uma conexão criptografada de ponta a ponta. Planeje em conjunto e execute etapas no Haskap de
-  um colega, sob os controles dele: as ferramentas e os computadores de várias pessoas trabalhando
-  como um só, para uma equipe ou um hackathon ([Equipes](../../guides/crews.md)).
 - **Seus modelos, suas máquinas.** Use um plano Claude, ChatGPT, GitHub Copilot, Kimi ou GLM, uma
   chave de API, o OpenRouter ou um modelo local ([Provedores de
   modelos](../../models/providers.md)). Execute neste computador, em uma VM nele ou em outra máquina
@@ -104,7 +100,7 @@ Abra o **Haskap OSS** pelo menu de aplicativos. Na primeira inicialização, ele
 pergunta qual tamanho instalar (**Light**, **Medium** ou **Full**); nada é instalado até você
 escolher. Depois, ele pede que você configure o proprietário. Para removê-lo: `sudo apt remove haskap-desktop`.
 
-**Light** é uma primeira amostra do catálogo: algumas entradas que só precisam de um modelo conectado. **Medium**, o padrão, adiciona as ferramentas do dia a dia de cada prateleira, e **Full** é todas as entradas. A equipe do Haskap escolhe Light e Medium à mão; uma entrada nova vai para o Full até ser revisada. Veja [Tamanhos de instalação](../../install/sizes.md).
+**Light** é uma primeira amostra do catálogo, **Medium**, o padrão, adiciona as ferramentas do dia a dia de cada prateleira, e **Full** é todas as entradas. [Tamanhos de instalação](../../install/sizes.md) lista as entradas de cada tamanho e o espaço em disco que cada um ocupa.
 
 ### App de Mac
 
@@ -131,6 +127,20 @@ instalação. `./setup.sh --required-only` pula as entradas do catálogo, e
    código que o Haskap envia para você por e-mail ([Login](../../install/access.md)).
 2. Conecte um modelo em **Settings, Models**.
 3. Descreva o que você quer em uma nova conversa.
+
+## Modos de aprovação
+
+O Haskap verifica o que uma execução produziu antes de qualquer coisa ser mantida. O modo de aprovação decide quanto ele faz sem perguntar a você. Escolha-o no chip ao lado do botão de enviar; **Perguntar** é o padrão.
+
+| | **Perguntar** | **Verificações aprovadas** | **Totalmente automático** |
+|---|---|---|---|
+| Manter o que uma execução produziu | pergunta a você | mantém se todas as verificações passaram, senão pergunta | mantém e diz o que as verificações encontraram |
+| Mudar o plano de uma execução enquanto ela roda | pergunta a você | pergunta a você | muda e avisa na conversa |
+| Aumentar o limite de gastos de uma execução ou quantas vezes o plano dela pode mudar | pergunta a você | pergunta a você | aumenta quando o restante vale a pena, e avisa |
+| Envio para o GitHub | pergunta a você | pergunta a você | pergunta a você |
+| Uma ação de risco **Muito alto**: uma que publica, paga ou não pode ser desfeita | pergunta a você | pergunta a você | pergunta a você |
+
+Em todos os modos, o objetivo e as verificações do final ficam como estão, e o seu teto diário de gastos com chaves de API continua valendo. Um modo novo vale para toda execução cujas verificações terminem a partir daí ([Como o Haskap conduz uma execução](../../guides/workflows.md#haskap-drives-the-run)).
 
 ## Documentação
 

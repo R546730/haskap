@@ -71,10 +71,6 @@ i sprawdzonemu przez wiele osób, i łączy je w jeden pipeline, który uruchami
 - **Twoi własni agenci i workflowy.** Poproś Haskapa o agenta do zadania, które często wykonujesz,
   albo zapisz workflow, który ci się podoba. @wspominaj swoich agentów w dowolnej rozmowie, używaj
   ich jako kroków, a agentów i workflowy eksportuj lub importuj, żeby się nimi dzielić.
-- **Ekipy.** Udostępnij rozmowę osobom, którym ufasz, każdej na jej własnym Haskapie, przez
-  połączenie szyfrowane end-to-end. Planuj razem z nimi i uruchamiaj kroki na Haskapie członka
-  zespołu pod jego własnymi kontrolami: narzędzia i komputery kilku osób działają jak jedno, dla
-  zespołu albo na hackathon ([Ekipy](../../guides/crews.md)).
 - **Twoje modele, twoje maszyny.** Używaj planu Claude, ChatGPT, GitHub Copilot, Kimi lub GLM,
   klucza API, OpenRouter albo modelu lokalnego ([Dostawcy modeli](../../models/providers.md)).
   Uruchamiaj na tym komputerze, w maszynie wirtualnej (VM) na nim albo na innej maszynie, którą
@@ -103,7 +99,7 @@ Otwórz **Haskap OSS** z menu aplikacji. Przy pierwszym uruchomieniu sprawdza te
 pyta, jaki rozmiar zainstalować (**Light**, **Medium** lub **Full**); nic nie jest instalowane, dopóki
 nie wybierzesz. Potem prosi o skonfigurowanie właściciela. Aby ją usunąć: `sudo apt remove haskap-desktop`.
 
-**Light** to pierwszy przedsmak katalogu: kilka wpisów, które potrzebują tylko podłączonego modelu. **Medium**, domyślny, dodaje codzienne narzędzia z każdej półki, a **Full** to wszystkie wpisy. Zespół Haskapa wybiera Light i Medium ręcznie; nowy wpis trafia do Full, dopóki nie zostanie sprawdzony. Zob. [Rozmiary instalacji](../../install/sizes.md).
+**Light** to pierwszy przedsmak katalogu, **Medium**, domyślny, dodaje codzienne narzędzia z każdej półki, a **Full** to wszystkie wpisy. [Rozmiary instalacji](../../install/sizes.md) wymieniają wpisy każdego rozmiaru i miejsce na dysku, jakie każdy zajmuje.
 
 ### Aplikacja na Maca
 
@@ -130,6 +126,20 @@ instalację. `./setup.sh --required-only` pomija wpisy katalogu, a
    kod, który Haskap wyśle ci e-mailem ([Logowanie](../../install/access.md)).
 2. Połącz model w **Settings, Models** (Ustawienia, Modele).
 3. Opisz, czego chcesz, w nowej rozmowie.
+
+## Tryby zatwierdzania
+
+Haskap sprawdza, co zrobił przebieg, zanim cokolwiek zostanie zachowane. Tryb zatwierdzania decyduje, ile Haskap robi bez pytania cię. Wybierasz go z chipa obok przycisku wysyłania; domyślny jest **Pytaj**.
+
+| | **Pytaj** | **Po sprawdzeniach** | **Pełna automatyka** |
+|---|---|---|---|
+| Zachowanie tego, co zrobił przebieg | pyta cię | zachowuje, gdy wszystkie sprawdzenia przeszły, inaczej pyta | zachowuje i mówi ci, co wykazały sprawdzenia |
+| Zmiana planu przebiegu w trakcie | pyta cię | pyta cię | zmienia go i mówi o tym w rozmowie |
+| Podniesienie limitu wydatków przebiegu albo liczby zmian jego planu | pyta cię | pyta cię | podnosi go, gdy reszta jest tego warta, i mówi o tym |
+| Wypychanie na GitHub | pyta cię | pyta cię | pyta cię |
+| Akcja o ryzyku **Bardzo wysokie**: taka, która coś publikuje, płaci lub jest nieodwracalna | pyta cię | pyta cię | pyta cię |
+
+W każdym trybie cel i sprawdzenia na końcu pozostają takie, jakie są, a twój dzienny limit wydatków na klucze API obowiązuje. Nowy tryb dotyczy każdego przebiegu, którego sprawdzenia skończą się od tej chwili ([Jak Haskap prowadzi przebieg](../../guides/workflows.md#haskap-drives-the-run)).
 
 ## Dokumentacja
 

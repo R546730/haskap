@@ -71,11 +71,6 @@ konuşmadan çalıştırdığınız tek bir işlem hattında birbirine bağlar.
 - **Kendi ajanlarınız ve iş akışlarınız.** Sık yaptığınız bir iş için Haskap'tan bir ajan yapmasını
   isteyin ya da beğendiğiniz bir iş akışını kaydedin. Ajanlarınızı herhangi bir konuşmada @ ile
   anın, adım olarak kullanın ve paylaşmak için ajanları ve iş akışlarını dışa ya da içe aktarın.
-- **Ekipler.** Güvendiğiniz kişilerle, her biri kendi Haskap'ında olmak üzere, uçtan uca şifreli bir
-  bağlantı üzerinden bir konuşmayı paylaşın. Birlikte planlayın ve bir ekip arkadaşınızın
-  Haskap'ında, onun kendi denetimleri altında adımlar çalıştırın: birkaç kişinin araçları ve
-  bilgisayarları tek bir bütün gibi çalışır; bir ekip ya da bir hackathon için
-  ([Ekipler](../../guides/crews.md)).
 - **Modelleriniz, makineleriniz.** Bir Claude, ChatGPT, GitHub Copilot, Kimi veya GLM planı, bir API
   anahtarı, OpenRouter ya da yerel bir model kullanın ([Model
   sağlayıcıları](../../models/providers.md)). Bu bilgisayarda, üzerindeki bir VM'de ya da
@@ -104,7 +99,7 @@ Uygulama menünüzden **Haskap OSS**'yi açın. İlk başlatmada bu bilgisayarı
 hangi boyutun yükleneceğini sorar (**Light**, **Medium** veya **Full**); siz seçene kadar hiçbir şey
 yüklenmez. Ardından sahibi kurmanızı ister. Kaldırmak için: `sudo apt remove haskap-desktop`.
 
-**Light**, kataloğun ilk tadımıdır: yalnızca bağlı bir model gerektiren birkaç girdi. Varsayılan olan **Medium**, her raftan günlük araçları ekler; **Full** ise tüm girdilerdir. Light ve Medium'u Haskap ekibi elle seçer; yeni bir girdi incelenene kadar Full'da yer alır. Bkz. [Kurulum boyutları](../../install/sizes.md).
+**Light**, kataloğun ilk tadımıdır; varsayılan olan **Medium**, her raftan günlük araçları ekler; **Full** ise tüm girdilerdir. [Kurulum boyutları](../../install/sizes.md), her boyuttaki girdileri ve her birinin kapladığı disk alanını listeler.
 
 ### Mac uygulaması
 
@@ -131,6 +126,20 @@ Haskap'ı tarayıcınızda açar. Bir kurulumu sürdürmek veya onarmak için is
    Haskap'ın size e-postayla gönderdiği kod ([Oturum açma](../../install/access.md)).
 2. **Ayarlar, Modeller**'den bir model bağlayın.
 3. Yeni bir konuşmada ne istediğinizi anlatın.
+
+## Onay modları
+
+Haskap, bir şey saklanmadan önce bir çalıştırmanın ürettiğini kontrol eder. Onay modu, size sormadan ne kadarını yapacağını belirler. Gönder düğmesinin yanındaki çipten seçin; varsayılan **Sor**'dur.
+
+| | **Sor** | **Kontroller geçerse** | **Tam otomatik** |
+|---|---|---|---|
+| Bir çalıştırmanın ürettiğini saklamak | size sorar | tüm kontroller geçtiyse saklar, yoksa sorar | saklar ve kontrollerin ne bulduğunu söyler |
+| Bir çalıştırmanın planını o çalışırken değiştirmek | size sorar | size sorar | değiştirir ve konuşmada söyler |
+| Bir çalıştırmanın harcama sınırını ya da planının kaç kez değişebileceğini yükseltmek | size sorar | size sorar | kalanı buna değerse yükseltir ve söyler |
+| GitHub'a gönderme | size sorar | size sorar | size sorar |
+| **Çok yüksek** riskli bir eylem: bir şey yayımlayan, ödeme yapan veya geri alınamayan eylem | size sorar | size sorar | size sorar |
+
+Her modda hedef ve sondaki kontroller olduğu gibi kalır, API anahtarları için günlük harcama sınırınız da geçerlidir. Yeni bir mod, kontrolleri o andan sonra biten her çalıştırmaya uygulanır ([Haskap bir çalıştırmayı nasıl yönetir](../../guides/workflows.md#haskap-drives-the-run)).
 
 ## Belgeler
 
