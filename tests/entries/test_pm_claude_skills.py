@@ -78,7 +78,7 @@ def test_its_mcp_server_is_pinned_and_reads_only_its_library():
 def test_it_works_on_every_connection():
     m = registry.load_one(ID).manifest
     refused = {c: support.adapter_refusal(m, c, "local") for c in manifest.CONNECTIONS}
-    assert len(refused) == 8 and {c: w for c, w in refused.items() if w} == {}
+    assert len(refused) == len(manifest.CONNECTIONS) and {c: w for c, w in refused.items() if w} == {}
     assert not m.exceptions
 
 

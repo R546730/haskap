@@ -313,7 +313,7 @@ def test_its_brief_says_how_it_runs_here(tmp_path, monkeypatch):
 def test_it_works_on_every_connection_with_one_graph_per_entry_point():
     m = registry.load_one(ID).manifest
     refused = {c: support.adapter_refusal(m, c, "local") for c in manifest.CONNECTIONS}
-    assert len(refused) == 8 and {c: w for c, w in refused.items() if w} == {}
+    assert len(refused) == len(manifest.CONNECTIONS) and {c: w for c, w in refused.items() if w} == {}
     assert [p.id for p in m.entry_points] == POINTS
     assert set(m.graph.entry_points) == {p.id for p in m.entry_points}
 

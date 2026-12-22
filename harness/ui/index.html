@@ -4820,7 +4820,7 @@ function kimiAttempt(a, msg, redraw, btn, blocked){
 // Returns: {pre, after}; after() shows a pending sign-in again.
 // Antigravity's card (POST /api/providers/antigravity/signin/check, /refresh, /disconnect): its sign-in
 // is the Antigravity CLI's own, made in a terminal on the execution computer with the command the card
-// shows; Check sign-in reads whether the CLI is signed in with Google, and its models.
+// shows; Check sign-in reads whether the CLI holds a Google sign-in, and its models.
 function antigravityActions(r, row, msg, redraw){
   const s = r.signin || {}, rt = r.runtime || {installed: true};
   const ended = r.state === 'expired';
@@ -5437,10 +5437,8 @@ const HELP = [
     T('**Catalog entries.** An entry with a model client of its own runs on Copilot re-hosted: each of its requests is answered by a turn of the GitHub Copilot CLI with that entry’s tools. Not built on a Mac yet.')],
    links: [[T('Model providers'), 'settings', 'models']]},
   {id: 'provider-antigravity', sub: true, q: T('Antigravity (Google)'), a: [
-    T('**How it runs.** Through Google’s own Antigravity CLI, unmodified, in a sandbox of its own whose only way out is Google’s API hosts, with Haskap’s tools only: its own tools are off, and so is its telemetry. Sign in with Google shows a command: run it in a terminal and sign in on Google’s page. The CLI keeps the sign-in in Haskap’s folder for it; Haskap never sees a token. It runs on Linux for now: it is not built on a Mac or on Windows yet.'),
-    T('**Terms.** Google’s Antigravity terms allow running the unmodified CLI from another tool, as Haskap does. Use it for yourself only: sharing one account’s quota between people is not allowed. If the terms are broken, Google may suspend your Antigravity access, not your Google account.'),
-    T('**Usage.** Each turn uses your Google account’s Antigravity quota; each new conversation also makes one small request for its title, which Haskap counts. Haskap’s spending limit for API keys does not cover it.'),
-    T('**Catalog entries.** An entry with a model client of its own runs on Antigravity re-hosted: each of its requests is answered by a turn of the Antigravity CLI with that entry’s tools.')],
+    T('**How it runs.** Through Google’s own Antigravity CLI, unmodified, in a sandbox whose only way out is Google’s API hosts, with Haskap’s tools only: its own tools and its telemetry are off. Sign in with Google shows a command to run in a terminal; Haskap never sees a token. Linux only for now.'),
+    T('**Terms and usage.** Google allows running the unmodified CLI from another tool. Use it for yourself only: if its terms are broken, Google may suspend your Antigravity access, not your Google account. Each turn uses your account’s Antigravity quota; a new conversation also makes one small request for its title, which Haskap counts.')],
    links: [[T('Model providers'), 'settings', 'models']]},
   {id: 'provider-glm-coding', sub: true, q: T('GLM Coding Plan (Z.ai)'), a: [
     T('**How it runs.** Through Claude Code, unmodified, against Z.ai’s coding endpoint, in a sandbox that can reach only Z.ai. Install it with `./setup.sh install claude-code`. Use a GLM Coding Plan key (Team Plan members: the Team Plan key). Create a **Personal Coding Plan** API key at `z.ai/manage-apikey/apikey-list` (Team Plan members: **Team Coding Plan → My Plan**). Not a **Standard** key: Z.ai bills a Standard key to your balance, even in Claude Code. A **Compatible** key made before 16 October 2026 uses the plan while the account has one, and stops when it ends.'),
