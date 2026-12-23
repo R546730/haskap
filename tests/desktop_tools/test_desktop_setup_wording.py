@@ -6,7 +6,8 @@
 # Each case runs twice where it matters: with no desktop variable (a ./setup.sh checkout,
 # whose text must not change) and with the variable a desktop launcher sets
 # (HASKAP_DESKTOP_CONTAINER=1 in the desktop image; HASKAP_NATIVE_DESKTOP=1 on darwin for the
-# no-VM Mac API). Nothing here starts a VM, an app or a provider runtime.
+# no-VM Mac API, and on win32 for the no-VM Windows API). Nothing here starts a VM, an app or a
+# provider runtime.
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ import pytest
 from harness import desktop_host
 
 DESKTOP_VARS = ("HASKAP_DESKTOP_CONTAINER", "HASKAP_NATIVE_DESKTOP", "HASKAP_NATIVE_WORKFLOWS")
-COMMANDS = ("./setup.sh", "sudo apt")
+COMMANDS = ("./setup.sh", ".\\setup.ps1", "sudo apt")
 
 
 @pytest.fixture
@@ -43,6 +44,15 @@ def native_mac(monkeypatch):
     monkeypatch.setattr(desktop_host.sys, "platform", "darwin")
 
 
+@pytest.fixture
+def native_windows(monkeypatch):
+    for name in DESKTOP_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HASKAP_NATIVE_DESKTOP", "1")
+    monkeypatch.setenv("HASKAP_NATIVE_WORKFLOWS", "1")
+    monkeypatch.setattr(desktop_host.sys, "platform", "win32")
+
+
 def _no_command(text: str) -> None:
     for command in COMMANDS:
         assert command not in text, text
@@ -56,7 +66,9 @@ def test_kind_reads_the_launchers_variables():
     assert desktop_host.kind({"HASKAP_DESKTOP_CONTAINER": "0"}, "linux") is None
     assert desktop_host.kind({"HASKAP_DESKTOP_CONTAINER": "1"}, "linux") == "container"
     assert desktop_host.kind({"HASKAP_NATIVE_DESKTOP": "1"}, "darwin") == "native-macos"
-    # The native Mac API's variable means nothing off a Mac.
+    # The no-VM Windows API sets the same variable (desktop/windows/runtime/launcher.py).
+    assert desktop_host.kind({"HASKAP_NATIVE_DESKTOP": "1"}, "win32") == "native-windows"
+    # The native APIs' variable means nothing on Linux.
     assert desktop_host.kind({"HASKAP_NATIVE_DESKTOP": "1"}, "linux") is None
 
 
@@ -234,3 +246,64 @@ def test_link_when_not_running(mode, monkeypatch, capsys):
     else:
         assert out.startswith("Haskap is not running on port 8799; choose Start / Reconnect")
         _no_command(out)
+
+
+# ---------------------------------------------------------------- the no-VM Windows app
+
+
+# The Windows app's page names what its own app does: quitting and reopening it for a fresh
+# setup link (its Start / reconnect reconnects to the running backend and that backend's first
+# link) and for what it installs as it starts; no recovery or install it does not have.
+def test_native_windows_actions_say_what_the_windows_app_does():
+    d = desktop_host.describe({"HASKAP_NATIVE_DESKTOP": "1"}, "win32")
+    assert d["kind"] == "native-windows" and "agent_execution" not in d
+    assert set(d["actions"]) == set(d["names"]) == {
+        "install", "rebuild", "link", "recover", "status", "stop"}
+    for text in (*d["actions"].values(), *d["names"].values()):
+        _no_command(text)
+    assert d["actions"]["link"].startswith("quit the Haskap app and open it again")
+    assert "Start / reconnect" not in d["actions"]["link"]
+    assert "not available in the Windows app" in d["actions"]["recover"]
+    assert "Stop backend…" in d["actions"]["stop"]
+    assert "Startup and requirements" in d["actions"]["status"]
+
+
+def test_native_windows_replaces_setup_ps1_commands(native_windows):
+    text = ("Workspace commands run in BusyBox's sh on Windows, not installed yet "
+            "(.\\setup.ps1 install busybox).")
+    out = desktop_host.replace(text, "install")
+    assert out.startswith("Workspace commands run in BusyBox's sh on Windows, not installed yet; ")
+    assert "cannot install this yet" in out and out.endswith(".")
+    _no_command(out)
+    # A checkout on Windows (no desktop variable) keeps its command.
+    assert desktop_host.replace(text, "install", env={}, platform="win32") is text
+
+
+def test_setup_refusals_native_windows(native_windows):
+    from harness.ui import setup_routes
+
+    for reason in ("no_link", "setup_closed"):
+        status, body = setup_routes.refused(reason)
+        assert status == 403
+        assert "quit the Haskap app and open it again for a fresh setup link" in body["error"]
+        _no_command(body["error"])
+    assert setup_routes.refused("remote")[1]["error"] == setup_routes.REFUSED["remote"]
+
+
+# Every clause and sentence of the Windows app is a text the page and the server translate, in
+# every language they are shown in.
+def test_native_windows_words_are_translated():
+    import json
+
+    from harness.ui import words
+
+    clauses = desktop_host.ACTIONS[desktop_host.NATIVE_WINDOWS].values()
+    for path in sorted(words.WORDS.glob("*.json")):
+        page = json.loads(path.read_text(encoding="utf-8"))
+        server = json.loads((words.WORDS / "server" / path.name).read_text(encoding="utf-8"))
+        for clause in clauses:
+            assert page.get(clause), (path.name, clause)
+            assert server.get(clause) and server.get(desktop_host._SENTENCE[clause]), (path.name,
+                                                                                       clause)
+        for name in desktop_host.NAMES[desktop_host.NATIVE_WINDOWS].values():
+            assert page.get(name), (path.name, name)
