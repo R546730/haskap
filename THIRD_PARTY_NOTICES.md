@@ -166,6 +166,7 @@ package declares.
 | Caddy (only when the HTTPS gateway is turned on) | `caddy:2` image | Docker Hub | Apache-2.0 |
 | The document readers | `config/documents/readers.txt` and `config/licences.yaml` | PyPI wheels: see [The document readers](#the-document-readers) | the declared upstream-component policy: see below |
 | git (only where the computer's git is older than 2.45.1) | `config/toolchains.yaml` | kernel.org source tarball, built here | GPL-2.0: see below |
+| MinGit (Windows, only where the PC has no Git for Windows 2.45.1 or later) | `config/toolchains.yaml` | github.com/git-for-windows/git releases | GPL-2.0, with the licences of its bundled components (`LICENSE.txt` in its folder): see below |
 | FFmpeg (only on request: `./setup.sh install ffmpeg`) | `config/toolchains.yaml` | PyPI, `portable-ffmpeg-full` 0.5.0 (its `ffmpeg` program only) | GPL-3.0-or-later: see below |
 
 Haskap's logo is drawn from one file, `harness/ui/assets/haskap-oss.svg` (Haskap's own,
@@ -201,7 +202,12 @@ folders, as above.
 git is GPL-2.0. Haskap uses it only as a separate program that it starts. Where
 the computer's git is too old, `./setup.sh` builds git from the unchanged
 upstream source on that computer, into its own folder under the toolchains
-folder. git is not in this repository or the release archive.
+folder. On Windows, where the PC has no Git for Windows that recent, setup and the
+Windows app download Git for Windows' MinGit (https://github.com/git-for-windows/git;
+the Git for Windows project) unchanged from its release instead, checked against its
+pinned sha256, into its own folder under the toolchains folder; its `LICENSE.txt` there
+carries git's licence and those of the components it bundles. git is not in this
+repository, the release archive or the desktop packages.
 
 FFmpeg 9.0.2 (n9.0.2-39-g7adfbe40dc) is FFmpeg-Builds' static GPL build (autobuild
 2026-10-31-12-59, linux64 and linuxarm64), as the `portable-ffmpeg-full` 0.5.0 wheel

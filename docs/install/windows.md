@@ -9,8 +9,9 @@ have not been run yet. The desktop app runs Haskap this way too, by default ([be
 
 ## Installing from a checkout
 
-You need Windows 10 (1809 or later) or 11, git, and the Python install manager (from
-python.org, or "Python Install Manager" in the Microsoft Store). No administrator rights.
+You need Windows 10 (1809 or later) or 11, git to clone the checkout, and the Python install
+manager (from python.org, or "Python Install Manager" in the Microsoft Store). No administrator
+rights.
 
 ```powershell
 git clone https://github.com/haskap-oss/haskap
@@ -25,6 +26,13 @@ the background and opens its setup page. `.\setup.ps1 status`, `.\setup.ps1 stop
 `.\setup.ps1 check`, `.\setup.ps1 install entry:<id>` and `--required-only` work as they do on
 Linux. If PowerShell refuses to run scripts, run it once as
 `powershell -ExecutionPolicy Bypass -File .\setup.ps1`.
+
+Haskap runs git only at 2.45.1 or later. A Git for Windows that recent on `PATH` is used as it
+is. Where there is none, or it is older, setup installs Haskap's own git: Git for Windows'
+MinGit, pinned by sha256 in `config/toolchains.yaml` (`mingit`), downloaded from its release
+into Haskap's toolchains folder and run unmodified, also with `--required-only`. A Git for
+Windows on `PATH` still comes first once it is recent enough: it has the bash that some entries'
+build scripts run in, which MinGit has not.
 
 ## What it does
 
@@ -740,8 +748,9 @@ by sha256 and size. In the sandbox:
 - The project's `.roo/tools` (and `.roo/mcp.json` when it is not a file) are made first when
   they are not there, as bubblewrap makes them on Linux, because the sandbox can deny only a
   place that exists. A `.roo` that is a junction is refused, as a link is.
-- Its git is this PC's Git for Windows, read-only, on its `PATH`. The fsmonitor and other
-  hooks a repository names run in Git for Windows' own sh, which ends at once in the sandbox.
+- Its git is the one Haskap runs (this PC's Git for Windows, or Haskap's own MinGit where there is
+  none), read-only, on its `PATH`. The fsmonitor and other
+  hooks a repository names run in that git's own sh, which ends at once in the sandbox.
 
 GitHub Copilot CLI's extensions run on Windows too, with each file of their code checked as it
 loads. On Linux each extension's process also gets a Landlock domain of its own; Windows has no
@@ -845,8 +854,20 @@ The Windows installer carries everything Haskap needs to run: Python 3.12
 `python_runtime`) with every package of `requirements.lock` installed in it, each checked
 against its hash. Nobody installs Python, Docker, WSL or a virtual machine first. The app
 starts Haskap as a process of your own on that Python, and agents run in Windows' sandbox as
-described above. You need Windows 10 (version 1809) or later, or Windows 11, and Git for
-Windows; no administrator rights.
+described above. You need Windows 10 (version 1809) or later, or Windows 11; no administrator
+rights.
+
+As it starts, the app installs what Haskap needs on this PC and lacks, while it already serves
+its window: Haskap's own git (MinGit, as [above](#installing-from-a-checkout)) where this PC has
+no Git for Windows 2.45.1 or later, and BusyBox, the shell commands in Haskap's workspace run
+in. Each download is checked against its pinned sha256, as setup checks it; the startup log
+(**Backend > Startup and requirements**, **Startup details**) shows each one, and the next start
+tries again if one did not finish. The model clients, Chrome and catalog entries are never
+downloaded unasked.
+
+The first start opens the owner's setup page with a setup link that works for two hours. If it
+has expired, quit the app and open it again for a fresh one: **Backend > Start / reconnect**
+reconnects to the running backend and its first link.
 
 The sandbox is checked at every start. If a check fails, agent commands stay off and chat
 still works; **Backend > Check backend sandbox** shows each check.
@@ -855,9 +876,7 @@ still works; **Backend > Check backend sandbox** shows each check.
 **Account > Sign in to Claude in Terminal…** opens a console window that runs the pinned Claude
 Code's own sign-in (`claude auth login --claudeai`) in the folder Haskap's Claude sessions use,
 as the Docker backend's item does in its container. Paste the code Anthropic's page shows at
-Claude Code's prompt there; Haskap never sees it. If Git for Windows is missing or too old, the
-Settings and Machines pages say to install the current one from git-scm.com/downloads/win in its
-default folder, Program Files.
+Claude Code's prompt there; Haskap never sees it.
 
 The ARM64 installer carries the x64 build of Python and the x64 packages, because
 cryptography, fastuuid, litellm and tiktoken publish no Windows on Arm build. Windows 11 on Arm
@@ -874,6 +893,34 @@ is still there if you ask for it:
 ```powershell
 $env:HASKAP_DESKTOP_BACKEND = "docker"
 ```
+
+## Building the installer
+
+From a checkout, on Windows, one command builds the installer for this PC's architecture and
+prints where it is:
+
+```powershell
+make exe
+```
+
+or, on a PC without make (Git Bash has none of its own):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File desktop\windows\build_exe.ps1
+```
+
+`make exe ARCH=arm64` (or `build_exe.ps1 arm64`) builds the other architecture's. Before it
+builds, it sets up what the build needs and this PC lacks, and only that: Python 3.12 (through the
+Python install manager) and `.venv` with the logo renderer the icons are drawn with (resvg-py and
+Pillow, each checked against its hash in `requirements.lock`), the build's pinned npm packages
+(`npm ci`), Rust (rustup, for this user, with winget) for Haskap's native helpers, and the MSVC C++
+build tools Rust links with (Visual Studio 2022 Build Tools, with winget: several GB, and Windows
+asks for an administrator's approval). It needs Node 22.18 or later and stops if it is missing.
+`-NoInstall` lists what is missing and installs nothing. These are for building only: the
+installed app needs none of them.
+
+The installer is written to `desktop\electron\dist\Haskap-<version>-win-<arch>.exe`. It is not
+signed, so SmartScreen may ask before it runs (**More info**, **Run anyway**).
 
 ## Checking it on your PC
 

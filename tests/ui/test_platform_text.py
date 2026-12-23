@@ -244,10 +244,18 @@ def test_windows_git_steps_name_git_for_windows_in_the_persons_language(monkeypa
 
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(own_git, "binary", lambda: None)
-    monkeypatch.setattr(own_git, "declared", lambda: {"version": "2.53.0"})
     monkeypatch.setattr(language, "current", lambda: "en")
-    # No git at all: Git for Windows in Program Files, never apt or Apple's tools.
     monkeypatch.setattr(host_git, "on_path", lambda: (_ for _ in ()).throw(FileNotFoundError()))
+    # No git at all where MinGit is pinned for this PC: setup installs Haskap's own git.
+    monkeypatch.setattr(own_git, "declared", lambda: {"version": "2.56.1.windows.2"})
+    own = install._git()
+    assert own.state == "missing" and own.installable
+    assert own.detail == "Not installed yet: setup installs it."
+    # Where none is pinned for this PC: Git for Windows in Program Files, never apt or Apple's
+    # tools.
+    monkeypatch.setattr(own_git, "declared", lambda: {
+        "version": "2.56.1.windows.2",
+        "unavailable": "config/toolchains.yaml pins no win32-x64 build of this"})
     missing = install._git()
     assert missing.state == "missing" and missing.detail == install.windows_git()
     assert "Git for Windows" in missing.detail and "Program Files" in missing.detail

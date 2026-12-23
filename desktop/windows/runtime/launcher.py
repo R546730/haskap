@@ -11,6 +11,8 @@ Code's own sign-in at the console the app's "Sign in to Claude in Terminal" open
 (desktop/electron/signin.cjs).
 Catalog entries are enabled only when harness.platform.windows.windows_sandbox.available() says
 the AppContainer + Job object sandbox works; otherwise chat only, never unconfined.
+Once it serves, it installs what Haskap needs on this PC and lacks (install_missing: its own
+git, BusyBox), so nobody has to install them before opening the app.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 PACKAGES = ("pydantic", "PyYAML", "litellm", "pypdf", "PyJWT", "Pillow")
@@ -101,6 +104,43 @@ def native_environment(data: Path, base: dict[str, str]) -> dict[str, str]:
     return result
 
 
+# What the app installs by itself as it starts, when one is missing and setup can install it
+# (harness.install): Haskap's own git where this PC has no Git for Windows recent enough
+# (harness.runtime.own_git), and BusyBox, the POSIX shell commands in Haskap's workspace run in.
+# These are what .\setup.ps1 installs before anything else; the model clients, Chrome and the
+# catalog entries stay the owner's choice and are never downloaded unasked.
+AUTO_INSTALL = ("git", "busybox")
+
+
+def install_missing(log=None) -> list[str]:
+    """Install AUTO_INSTALL's missing parts with setup's own checks; returns the ids tried.
+
+    Runs after the handshake, in a thread of the backend, so a download never holds up the
+    app's start. A failure is said on stderr (the app's startup log) and never stops the
+    backend: the page says what is missing, and the next start tries again.
+    """
+    log = sys.stderr if log is None else log
+    from harness import install
+
+    try:
+        found = install.components()
+    except Exception as exc:  # noqa: BLE001 - never stops the backend
+        print(f"Checking what is installed failed ({type(exc).__name__})", file=log, flush=True)
+        return []
+    tried = []
+    for c in found:
+        if c.id not in AUTO_INSTALL or c.state != "missing" or not c.installable:
+            continue
+        tried.append(c.id)
+        print(f"Installing {c.name} ({c.feature}) ...", file=log, flush=True)
+        try:
+            ok, line = install.install_component(c.id)
+        except Exception as exc:  # noqa: BLE001 - never stops the backend
+            ok, line = False, f"{c.id}: the install stopped ({type(exc).__name__})"
+        print(("  " if ok else "  !! ") + line, file=log, flush=True)
+    return tried
+
+
 def available_port(port: int) -> int:
     """The requested loopback port, or 0 (any free port) when something already holds it."""
     if port == 0:
@@ -152,6 +192,10 @@ def serve(source: Path, data: Path, port: int, output) -> int:
             handshake["setup_grant"] = setup.begin().token
         output.write(json.dumps(handshake) + "\n")
         output.flush()
+        # What Haskap needs on this PC and lacks (its own git, BusyBox), installed while it
+        # serves: nobody installs anything before opening the app.
+        threading.Thread(target=install_missing, name="haskap-install-missing",
+                         daemon=True).start()
 
         def stop(_signum, _frame):
             raise KeyboardInterrupt

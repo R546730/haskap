@@ -115,7 +115,9 @@ icons are made with it) and `npm ci` if `desktop/electron` has no `node_modules`
 needs Node 22.18 or later (the release builds use Node 26) and Rust's `cargo` (the
 package carries Haskap's native helpers, compiled
 during the build): it stops and says so if `cargo` is missing. On a Mac,
-`make dist-macos` builds the Mac app the same way. Electron and electron-builder are
+`make dist-macos` builds the Mac app the same way. On Windows, `make exe` builds the installer
+`.exe`, first installing what the build lacks (Rust and the MSVC C++ build tools among them);
+see [Building the installer](windows.md#building-the-installer). Electron and electron-builder are
 pinned in `desktop/electron/package-lock.json`.
 
 The same build by hand, with the desktop app's own tests first:

@@ -148,5 +148,62 @@ class WindowsClaudeSignInTests(unittest.TestCase):
         self.assertFalse(self.config.exists())
 
 
+class WindowsInstallMissingTests(unittest.TestCase):
+    """As it starts, the app installs only what Haskap itself needs and lacks (its own git,
+    BusyBox), with setup's own installer; a failure is logged and never stops the backend."""
+
+    def run_with(self, components, outcomes=None):
+        tried = []
+        install = types.ModuleType("harness.install")
+        install.components = components if callable(components) else (lambda: components)
+
+        def install_component(cid):
+            tried.append(cid)
+            result = (outcomes or {}).get(cid, (True, f"{cid} installed"))
+            if isinstance(result, Exception):
+                raise result
+            return result
+        install.install_component = install_component
+        harness = types.ModuleType("harness")
+        harness.install = install
+        log = io.StringIO()
+        with patch.dict(sys.modules, {"harness": harness, "harness.install": install}):
+            ids = launcher.install_missing(log=log)
+        return ids, tried, log.getvalue()
+
+    @staticmethod
+    def part(cid, state="missing", installable=True):
+        return types.SimpleNamespace(id=cid, name=cid, feature="for a test", state=state,
+                                     installable=installable)
+
+    def test_installs_only_its_own_git_and_busybox_when_missing(self):
+        found = [self.part("git"), self.part("busybox"), self.part("codex"),
+                 self.part("chrome"), self.part("node", installable=False)]
+        ids, tried, log = self.run_with(found)
+        self.assertEqual(ids, ["git", "busybox"])
+        self.assertEqual(tried, ["git", "busybox"])
+        self.assertIn("git installed", log)
+        ids, tried, _ = self.run_with([self.part("git", "ready"), self.part("busybox", "ready")])
+        self.assertEqual((ids, tried), ([], []))
+        # Where setup cannot install git (no MinGit pinned for this PC), nothing is tried.
+        ids, tried, _ = self.run_with([self.part("git", installable=False)])
+        self.assertEqual((ids, tried), ([], []))
+
+    def test_a_failure_is_logged_and_never_stops_the_backend(self):
+        ids, tried, log = self.run_with(
+            [self.part("git"), self.part("busybox")],
+            {"git": (False, "git: refused: not the pinned file"), "busybox": OSError("C:\\x")})
+        self.assertEqual(tried, ["git", "busybox"])
+        self.assertIn("!! git: refused: not the pinned file", log)
+        self.assertIn("busybox: the install stopped (OSError)", log)
+        self.assertNotIn("C:\\x", log)
+
+        def broken():
+            raise RuntimeError("no toolchains")
+        ids, tried, log = self.run_with(broken)
+        self.assertEqual((ids, tried), ([], []))
+        self.assertIn("Checking what is installed failed (RuntimeError)", log)
+
+
 if __name__ == "__main__":
     unittest.main()

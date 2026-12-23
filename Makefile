@@ -10,7 +10,12 @@
 
 PY_VERSION := 3.12
 VENV       := .venv
+# Windows (make in Git Bash): a venv keeps its Python in Scripts\, not bin/.
+ifeq ($(OS),Windows_NT)
+PYTHON     := $(VENV)/Scripts/python.exe
+else
 PYTHON     := $(VENV)/bin/python
+endif
 CONFIG     ?= config/pipeline.yaml
 # TEST=... names the target's suite.
 TEST_FLAG  := $(if $(TEST),--test-command "$(TEST)",)
@@ -19,7 +24,7 @@ MODE_FLAG  := $(if $(MODE),--mode "$(MODE)",)
 HARNESS    := $(PYTHON) -m harness.cli --config $(CONFIG) $(TEST_FLAG) $(MODE_FLAG)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-dev lock test test-fast test-release test-serial test-prune test-group test-seed test-prelive lint sandbox-check ui demo-empty dev clean test-browser deb dist-linux dist-macos package-prereqs
+.PHONY: help setup setup-dev lock test test-fast test-release test-serial test-prune test-group test-seed test-prelive lint sandbox-check ui demo-empty dev clean test-browser deb dist-linux dist-macos exe dist-windows package-prereqs
 
 help:
 	@echo "Install and set up (safe to repeat):"
@@ -55,7 +60,8 @@ help:
 	@echo "Package the desktop app (each on its own OS; sets up what the build needs first):"
 	@echo "  make deb                       Linux: the .deb (and an AppImage), then prints its sudo apt install line"
 	@echo "  make dist-macos                macOS: the .dmg and .zip for this Mac"
-	@echo "  (Windows: npm run dist:windows in desktop/electron)"
+	@echo "  make exe                       Windows: the installer .exe (ARCH=arm64 or x64 for the other), setting up the build's tools first"
+	@echo "  (Windows without make: powershell -ExecutionPolicy Bypass -File desktop/windows/build_exe.ps1)"
 
 # --- setup -----------------------------------------------------------------
 # Installation is ./setup.sh's: it checks this computer, installs the pinned
@@ -209,6 +215,19 @@ deb dist-linux: package-prereqs
 dist-macos: package-prereqs
 	@cd $(ELECTRON) && node build.cjs macos
 	@echo ""; echo "Built:"; ls -t $(ELECTRON)/dist/*.dmg $(ELECTRON)/dist/*.zip 2>/dev/null | head -2
+
+# Windows: the installer (.exe) for this PC's architecture, or ARCH=x64 / ARCH=arm64, from make in
+# Git Bash. desktop/windows/build_exe.ps1 does the work, so a PC without make runs the same build
+# with PowerShell alone: where one is missing it first installs Python 3.12 and .venv's logo
+# renderer, the build's npm packages (npm ci), Rust (rustup, with winget) and the MSVC C++ build
+# tools Rust links with (Visual Studio Build Tools, with winget), then builds and prints where the
+# installer is. The installed app needs none of these.
+exe dist-windows:
+ifeq ($(OS),Windows_NT)
+	@powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/windows/build_exe.ps1 $(ARCH)
+else
+	@echo "make exe builds the Windows installer on Windows (electron-builder builds each OS's package on that OS)."; exit 1
+endif
 
 clean:
 	rm -rf .pytest_cache .ruff_cache **/__pycache__ *.egg-info
