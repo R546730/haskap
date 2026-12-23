@@ -137,8 +137,10 @@ def windows_git() -> str:
 #   host_git.MIN_VERSION or later (Haskap's own build when setup made one, else the git on
 #   PATH); missing and installable when the git on PATH is older or of unknown version and
 #   Haskap's own is not built yet (./setup.sh builds it, harness.runtime.own_git); missing
-#   when there is no git. On Windows, where Haskap builds no git of its own, a missing or too
-#   old git is Git for Windows to install (windows_git, in the person's language).
+#   when there is no git. On Windows a missing or too old git is installable where MinGit is
+#   pinned for this PC (Haskap's own git there, own_git.install_windows; setup and the Windows
+#   app install it); where it is not, it is Git for Windows to install (windows_git, in the
+#   person's language).
 def _git() -> Component:
     from harness.runtime import host_git, own_git
 
@@ -150,11 +152,19 @@ def _git() -> Component:
         system = ""
     old = host_git.version_problem(system) if system else "git is not installed"
     have = host_git.version_text(system) if system else ""
+    if sys.platform == "win32" and system and not old:
+        # A recent Git for Windows is the git that runs, before Haskap's own (host_git._found).
+        return Component("git", "git", True, feature, "ready", version=have)
     own = own_git.binary()
     if own is not None and not host_git.version_problem(str(own)):
         name = f"git {pinned}, Haskap's own" + (f" (this computer's git {have} is too old)"
                                                 if old and have else "")
         return Component("git", name, True, feature, "ready", version=pinned)
+    windows_own = (sys.platform == "win32" and bool(pinned)
+                   and not own_git.declared().get("unavailable"))
+    if not system and windows_own:
+        return Component("git", "git", True, feature, "missing",
+                         "Not installed yet: setup installs it.", installable=True)
     if not system:
         return Component("git", "git", True, feature, "missing",
                          windows_git() if sys.platform == "win32" else
@@ -169,7 +179,7 @@ def _git() -> Component:
         return Component("git", "git", True, feature, "missing", tr(
             "Git for Windows {version} is older than Haskap needs: install the current Git for "
             "Windows (git-scm.com/downloads/win), then check again.",
-            version=have or "(version unknown)"), version=have)
+            version=have or "(version unknown)"), installable=windows_own, version=have)
     return Component("git", "git", True, feature, "missing",
                      f"Too old ({have or 'version unknown'}); Haskap builds its own git {pinned} "
                      "from its checked source (./setup.sh).", installable=bool(pinned),

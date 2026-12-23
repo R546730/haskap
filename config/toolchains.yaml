@@ -124,6 +124,29 @@ pwsh:
     sha256: ae726960c8259f5423cae95a2043c45550320077f4f24df5d75affc5f4d1e268
     unavailable: ""
     checked: "2026-12-13"        # as above
+# MinGit (GPL-2.0-only; the Git for Windows project): Haskap's own git on Windows
+# (harness/runtime/own_git.py), where it builds none from source (git: below), so that a PC with
+# no Git for Windows, or one older than host_git.MIN_VERSION, needs nothing installed first. Git
+# for Windows' portable zip from its GitHub release, by the sha256 its release notes list, unpacked
+# whole and run unmodified; cmd/git.exe is the git Git for Windows puts on PATH. A Git for Windows
+# on PATH that is recent enough is used first (it has the bash a Bun build's scripts need). One
+# program, downloaded from its publisher on this computer and never carried by Haskap.
+mingit:
+  version: "2.56.1.windows.2"   # released 2026-11-30
+  licence: GPL-2.0-only
+  source: https://github.com/git-for-windows/git
+  binary: cmd/git.exe
+  unavailable: "Linux and macOS use this computer's git, or build Haskap's own from git's source (git:)"
+  win32-x64:
+    url: https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip
+    sha256: e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28
+    unavailable: ""
+    checked: "2026-12-22"        # against the release notes' SHA-256 list and GitHub's asset digest
+  win32-arm64:
+    url: https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-arm64.zip
+    sha256: 84ae1d8b39131a6ad363004a3681cc9fa7490ce8eb82bc4f956fa047a2701caf
+    unavailable: ""
+    checked: "2026-12-22"        # as above
 uv:
   version: "0.13.9"             # released 2026-11-17
   url: https://github.com/astral-sh/uv/releases/download/0.13.9/uv-x86_64-unknown-linux-gnu.tar.gz

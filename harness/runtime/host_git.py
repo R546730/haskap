@@ -172,12 +172,23 @@ class GitError(RuntimeError):
 
 # Returns the git Haskap runs: its own build when installed (harness.runtime.own_git: setup
 # builds one only where the git on PATH is older than MIN_VERSION), else the git on the
-# harness's own PATH (os.environ, never a repository's). Either is version-checked by git_binary.
+# harness's own PATH (os.environ, never a repository's). On Windows a Git for Windows on PATH
+# that is MIN_VERSION or later comes before Haskap's own MinGit, which setup installs only where
+# there is none: it has the bash and tools a Bun build's scripts run in
+# (harness.entries.install._windows_build_shell), which MinGit has not. Either is
+# version-checked by git_binary.
 # Errors: FileNotFoundError when there is none.
 def _found() -> str:
     from harness.runtime import own_git
 
     own = own_git.binary()
+    if own is not None and sys.platform == "win32":
+        try:
+            system = on_path()
+        except FileNotFoundError:
+            system = ""
+        if system and not version_problem(system):
+            return system
     return str(own) if own is not None else on_path()
 
 
