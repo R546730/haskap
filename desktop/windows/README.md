@@ -20,6 +20,9 @@ files exposed. It and the installer configuration live here:
   the image at `/opt/haskap/desktop/entrypoint.py`.
 - `backend/entrypoint.py` — the container's entrypoint (run, health, sign-in).
   Staged at `desktop/entrypoint.py`.
+- `build_exe.ps1` — builds the installer in one command (`make exe` runs it), first setting up
+  what the build lacks: `.venv`'s logo renderer, `npm ci`, Rust and the MSVC C++ build tools
+  ([docs/install/windows.md](../../docs/install/windows.md#building-the-installer)).
 - `installer.json` — the NSIS installer configuration (with `icon.ico`).
   `desktop/electron/build.cjs` merges it into a complete electron-builder
   configuration at build time; the shared `package.json` carries no Windows
